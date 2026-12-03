@@ -4,6 +4,10 @@ This directory contains comprehensive unit tests for the boat.engine-ecu project
 
 ## Test Structure
 
+### test_engine_hours/
+Tests for the engine-hours counter and shutdown coordinator. This suite can
+run either natively or on the device.
+
 ### test_onewire_helper/
 Tests for the OneWire temperature sensor helper functions:
 - Configuration creation and validation
@@ -34,6 +38,11 @@ Integration tests verifying components work together:
 Run all tests:
 ```bash
 pio test -e test
+```
+
+Run the hardware-independent engine-hours suite without a device:
+```bash
+pio test -e native -f test_engine_hours
 ```
 
 Run specific test suite:

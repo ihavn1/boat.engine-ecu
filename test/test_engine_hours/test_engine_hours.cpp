@@ -2,6 +2,10 @@
 #include <cstdint>
 #include <limits>
 
+#ifdef ARDUINO
+#include <Arduino.h>
+#endif
+
 #include <unity.h>
 
 #include "engine_hours_counter.h"
@@ -254,7 +258,7 @@ void test_shutdown_without_debounce_saves_immediately() {
 
 } // namespace
 
-int main(int, char**) {
+int runTests() {
     UNITY_BEGIN();
     RUN_TEST(test_counter_initialization_and_limits);
     RUN_TEST(test_engine_hours_configuration);
@@ -271,3 +275,17 @@ int main(int, char**) {
     RUN_TEST(test_shutdown_without_debounce_saves_immediately);
     return UNITY_END();
 }
+
+#ifdef ARDUINO
+void setup() {
+    delay(2000);
+    runTests();
+}
+
+void loop() {
+}
+#else
+int main(int, char**) {
+    return runTests();
+}
+#endif
