@@ -74,7 +74,7 @@ public:
     }
 
     bool refresh() override {
-        return load();
+        return true;
     }
 
     bool save() override {
