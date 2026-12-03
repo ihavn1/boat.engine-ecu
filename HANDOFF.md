@@ -1,31 +1,27 @@
 # Development handoff
 
-## Current work
+## Verified status (2026-12-03)
 
 The engine-room DS18B20 sensor was added in commit `969edeb`. It shares the
 existing OneWire bus on GPIO 25 and publishes kelvin to
 `environment.inside.engineRoom.temperature`. The existing seawater paths were
 left unchanged for compatibility; see the Signal K path audit in the README.
 
-The firmware and all device test suites built successfully on Windows. The
-new sensor tests have not been executed: Windows Application Control blocked
-the native test executable, and the ESP32 was not flashed for testing.
+SensESP is pinned to 3.6.0; OneWire remains at 3.0.2, and the Espressif
+platform resolved to 6.13.0.
+The native engine-hours and temperature suites passed (25 tests total), and
+the `az-delivery-devkit-v4` firmware build succeeded.
 
-## Next steps on Linux Mint
+With user authorization, the firmware was uploaded to the ECU. This was a
+normal PlatformIO upload, not a chip-wide erase. The generated partition table
+places NVS at `0x9000` and SPIFFS at `0x3D0000`; neither partition was in the
+upload write ranges. The serial monitor produced no sensor or engine-hours
+readings, so live behavior and the stored engine-hours value were not verified.
+The user declined another upload; do not flash again without explicit approval.
 
-1. Install PlatformIO and a native C++ build toolchain, then pull the latest
-   `main` branch.
-2. Run the native engine-hours and temperature-configuration tests:
+## Next steps
 
-   ```sh
-   pio test -e native -f test_engine_hours -f test_temperature_manager
-   ```
-
-3. Build the firmware with `pio run`. Investigate and fix any test or build
-   failures before considering the sensor work verified.
-4. Only when device testing is authorized, configure serial access, flash the
-   device, select the engine-room sensor's OneWire address, and verify its
-   readings and Signal K path. Flashing replaces the device's current firmware.
-
-The normal native environment defaults to the engine-hours suite, so include
-the temperature-manager filter explicitly when testing the new sensor.
+When the user wants to continue device verification, check the existing sensor
+assignments and engine-hours value in the configuration interface, then verify
+the engine-room reading and Signal K path. Do not change saved mappings or
+erase flash as part of that check.
