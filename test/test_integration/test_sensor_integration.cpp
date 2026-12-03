@@ -1,6 +1,9 @@
 #include <unity.h>
 #include <Arduino.h>
 #include <cstring>
+#include "sensor_config.h"
+
+using namespace BoatEngine;
 
 // Integration tests for the overall sensor system
 // These tests verify that components work together correctly
@@ -17,7 +20,7 @@ void tearDown(void) {
 void test_all_temp_sensors_share_onewire_bus(void) {
     const uint8_t ONEWIRE_PIN = 25;
     
-    // All three temperature sensors should be on the same bus
+    // All temperature sensors should be on the same bus
     // This is important for OneWire protocol efficiency
     // In the actual code, they all use the same DallasTemperatureSensors instance
     
@@ -27,26 +30,28 @@ void test_all_temp_sensors_share_onewire_bus(void) {
 
 // Test that temperature sensors have unique configuration paths
 void test_temp_sensors_have_unique_configs(void) {
-    const char* coolant_base = "coolantTemperature";
-    const char* seawater_in_base = "seaWaterInTemperature";
-    const char* seawater_out_base = "seaWaterOutTemperature";
-    
-    // All sensors must have unique base names
-    TEST_ASSERT_TRUE(strcmp(coolant_base, seawater_in_base) != 0);
-    TEST_ASSERT_TRUE(strcmp(coolant_base, seawater_out_base) != 0);
-    TEST_ASSERT_TRUE(strcmp(seawater_in_base, seawater_out_base) != 0);
+    const BoatSensorConfig::TemperatureSensorDef* sensors[] = {
+        &BoatSensorConfig::COOLANT_TEMP, &BoatSensorConfig::SEAWATER_IN_TEMP,
+        &BoatSensorConfig::SEAWATER_OUT_TEMP, &BoatSensorConfig::ENGINE_ROOM_TEMP
+    };
+    for (unsigned int i = 0; i < 4; ++i) {
+        for (unsigned int j = i + 1; j < 4; ++j) {
+            TEST_ASSERT_NOT_EQUAL(0, strcmp(sensors[i]->base_name, sensors[j]->base_name));
+        }
+    }
 }
 
 // Test that temperature sensors have unique Signal K paths
 void test_temp_sensors_have_unique_sk_paths(void) {
-    const char* coolant_path = "propulsion.main.coolantTemperature";
-    const char* seawater_in_path = "propulsion.main.seaWaterInTemperature";
-    const char* seawater_out_path = "propulsion.main.seaWaterOutTemperature";
-    
-    // All sensors must have unique Signal K paths to avoid data collision
-    TEST_ASSERT_TRUE(strcmp(coolant_path, seawater_in_path) != 0);
-    TEST_ASSERT_TRUE(strcmp(coolant_path, seawater_out_path) != 0);
-    TEST_ASSERT_TRUE(strcmp(seawater_in_path, seawater_out_path) != 0);
+    const BoatSensorConfig::TemperatureSensorDef* sensors[] = {
+        &BoatSensorConfig::COOLANT_TEMP, &BoatSensorConfig::SEAWATER_IN_TEMP,
+        &BoatSensorConfig::SEAWATER_OUT_TEMP, &BoatSensorConfig::ENGINE_ROOM_TEMP
+    };
+    for (unsigned int i = 0; i < 4; ++i) {
+        for (unsigned int j = i + 1; j < 4; ++j) {
+            TEST_ASSERT_NOT_EQUAL(0, strcmp(sensors[i]->signal_k_path, sensors[j]->signal_k_path));
+        }
+    }
 }
 
 // Test that Signal K paths follow proper format
@@ -56,11 +61,13 @@ void test_signalk_paths_follow_specification(void) {
     const char* seawater_out_path = "propulsion.main.seaWaterOutTemperature";
     const char* rpm_path = "propulsion.main.revolutions";
     
-    // All should start with "propulsion.main."
+    // Engine paths use propulsion.main; the room is an environmental zone.
     TEST_ASSERT_TRUE(strncmp(coolant_path, "propulsion.main.", 16) == 0);
     TEST_ASSERT_TRUE(strncmp(seawater_in_path, "propulsion.main.", 16) == 0);
     TEST_ASSERT_TRUE(strncmp(seawater_out_path, "propulsion.main.", 16) == 0);
     TEST_ASSERT_TRUE(strncmp(rpm_path, "propulsion.main.", 16) == 0);
+    TEST_ASSERT_EQUAL_STRING("environment.inside.engineRoom.temperature",
+                             BoatSensorConfig::ENGINE_ROOM_TEMP.signal_k_path);
 }
 
 // Test that sort orders don't overlap between sensor types
@@ -68,7 +75,8 @@ void test_sort_orders_are_properly_spaced(void) {
     // Coolant: 110-130
     // SeaWater In: 140-160
     // SeaWater Out: 170-190
-    // RPM: 200-210
+    // RPM and engine hours: 200-240
+    // Engine room: 250-270
     
     const int coolant_max = 130;
     const int seawater_in_min = 140;
@@ -81,20 +89,8 @@ void test_sort_orders_are_properly_spaced(void) {
     TEST_ASSERT_LESS_THAN(seawater_in_min, coolant_max);
     TEST_ASSERT_LESS_THAN(seawater_out_min, seawater_in_max);
     TEST_ASSERT_LESS_THAN(rpm_min, seawater_out_max);
-}
-
-// Test that each sensor group has exactly 3 config items (sensor, linear, sk)
-void test_sensor_config_item_counts(void) {
-    const int coolant_items = 3;  // sensor, linear, sk
-    const int seawater_in_items = 3;
-    const int seawater_out_items = 3;
-    const int rpm_items = 2;  // rpm config, sk path
-    
-    const int total_items = coolant_items + seawater_in_items + 
-                           seawater_out_items + rpm_items;
-    
-    // Should have 11 configuration items total
-    TEST_ASSERT_EQUAL(11, total_items);
+    TEST_ASSERT_GREATER_THAN(BoatSensorConfig::ENGINE_SHUTDOWN_SORT_ORDER,
+                             BoatSensorConfig::ENGINE_ROOM_TEMP.sensor_sort_order);
 }
 
 // Test that RPM sensor uses different GPIO than temperature
@@ -173,7 +169,6 @@ void setup() {
     RUN_TEST(test_temp_sensors_have_unique_sk_paths);
     RUN_TEST(test_signalk_paths_follow_specification);
     RUN_TEST(test_sort_orders_are_properly_spaced);
-    RUN_TEST(test_sensor_config_item_counts);
     RUN_TEST(test_rpm_uses_different_pin_than_onewire);
     RUN_TEST(test_read_delays_match_sensor_requirements);
     RUN_TEST(test_sensor_pipeline_structure);

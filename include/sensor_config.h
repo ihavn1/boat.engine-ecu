@@ -54,6 +54,9 @@ public:
     
     // Sea Water Outlet Temperature Sensor
     static const TemperatureSensorDef SEAWATER_OUT_TEMP;
+
+    // Engine Room Temperature Sensor
+    static const TemperatureSensorDef ENGINE_ROOM_TEMP;
     
     // UI Sort Orders
     static constexpr int RPM_CONFIG_SORT_ORDER = 200;

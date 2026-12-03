@@ -1,6 +1,6 @@
 # boat.engine-ecu
 
-A comprehensive engine monitoring solution for marine vessels using ESP32 and the SensESP framework. This project monitors critical engine parameters including coolant temperature, seawater temperatures (intake/output), and engine RPM, transmitting data wirelessly to a Signal K server.
+A comprehensive engine monitoring solution for marine vessels using ESP32 and the SensESP framework. This project monitors engine coolant, seawater intake and outlet, and engine-room temperatures, as well as engine RPM, transmitting data wirelessly to a Signal K server.
 
 ## Features
 
@@ -8,6 +8,7 @@ A comprehensive engine monitoring solution for marine vessels using ESP32 and th
   - Engine coolant temperature
   - Seawater intake temperature
   - Seawater output temperature
+  - Engine-room air temperature
   - Configurable warning thresholds
 - **RPM Monitoring**: Track engine revolutions per minute using digital input counter
 - **Engine Hours**: Persist running time while an RPM signal is active
@@ -25,7 +26,7 @@ A comprehensive engine monitoring solution for marine vessels using ESP32 and th
 - Minimum 4MB flash memory
 
 ### Sensors
-- **Temperature Sensors**: Dallas DS18B20 OneWire digital temperature sensors (1-3 sensors)
+- **Temperature Sensors**: Up to four Dallas DS18B20 OneWire digital temperature sensors
   - Operating range: -55°C to +125°C
   - 4.7kΩ pull-up resistor required on data line
 - **RPM Sensor**: Digital sensor with pulse output (e.g., hall effect sensor, optical sensor)
@@ -100,22 +101,10 @@ static constexpr unsigned int TEMPERATURE_READ_DELAY_MS = 2000;
 
 ### 4. Customize Temperature Sensors
 
-Modify the temperature sensor configuration in `src/Main.cpp`:
-
-```cpp
-// Example: Coolant temperature with warning thresholds
-add_onewire_temp(dts, temperature_read_delay, "coolantTemperature",
-         "propulsion.main.coolantTemperature",
-         "Coolant Temperature", 110, 120, 130);
-```
-
-Parameters:
-- `dts`: Dallas Temperature Sensors instance
-- `temperature_read_delay`: Read interval in milliseconds
-- `"coolantTemperature"`: Local identifier
-- `"propulsion.main.coolantTemperature"`: Signal K path
-- `"Coolant Temperature"`: Display name
-- `110, 120, 130`: Warning threshold values (optional)
+Temperature definitions are in `src/sensor_config.cpp` and are registered by
+`TemperatureSensorManager`. Each has its own OneWire address, calibration and
+Signal K path settings in the web interface. The engine-room sensor uses the
+same GPIO 25 bus and read interval as the existing sensors.
 
 ### 5. Build and Upload
 
@@ -157,6 +146,12 @@ If using multiple temperature sensors:
 3. Identify each sensor by warming it and observing which reading increases
 4. Adjust the OneWire addresses in the configuration to match your physical setup
 
+Connect the engine-room DS18B20 to the same data, 3.3 V and ground lines as
+the other sensors, with the shared 4.7 kΩ data-line pull-up. Select its address
+under **Engine Room Temperature** and verify that each configured sensor has a
+distinct address. Sensors are discovered at startup; restart the controller
+after connecting one that was missing at boot.
+
 ### Engine Hours
 
 The current total can be initialized in 0.01 h units from the **Engine Hours**
@@ -195,6 +190,16 @@ The controller reports data to the following Signal K paths:
 - `propulsion.main.revolutions` - Engine RPM (rev/s)
 - `propulsion.main.runTime` - Total engine running time (s), published in 360 s increments
 
+### Environment Data
+- `environment.inside.engineRoom.temperature` - Engine-room air temperature (K)
+
+The coolant, revolutions, runtime and engine-room temperature paths use
+standard Signal K schema fields. The seawater inlet and outlet paths above are
+project-specific and remain unchanged for compatibility. The standard
+`environment.water.temperature` describes surrounding water; use it for the
+inlet only if the sensor placement measures that temperature. It does not
+describe heated outlet water.
+
 ### System Data
 - `sensors.sensesp.systemhz` - System update frequency
 - `sensors.sensesp.uptime` - Device uptime
@@ -202,7 +207,10 @@ The controller reports data to the following Signal K paths:
 - `sensors.sensesp.ipaddr` - IP address
 - `sensors.sensesp.wifisignal` - WiFi signal strength
 
-For more Signal K paths, visit the [Signal K specification](https://signalk.org/specification/1.4.0/doc/vesselsBranch.html).
+These system paths are provided by SensESP and are implementation-specific.
+See the Signal K [environment](https://github.com/SignalK/specification/blob/master/schemas/groups/environment.json)
+and [propulsion](https://github.com/SignalK/specification/blob/master/schemas/groups/propulsion.json)
+schemas for standard fields and units.
 
 ## Project Structure
 

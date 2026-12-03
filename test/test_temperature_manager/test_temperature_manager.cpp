@@ -1,13 +1,21 @@
+#ifdef ARDUINO
 #include <Arduino.h>
+#endif
 #include <unity.h>
+#include <cstring>
 #include "sensor_config.h"
 
 using namespace BoatEngine;
 
-// Test that BoatSensorConfig temperature sensor definitions are accessible
-void test_temperature_sensor_count(void) {
-    // We have 3 temperature sensors defined
-    // This verifies the configuration is accessible
+#ifndef ARDUINO
+void setUp() {
+}
+
+void tearDown() {
+}
+#endif
+
+void test_temperature_read_configuration(void) {
     TEST_ASSERT_EQUAL(25, BoatSensorConfig::ONEWIRE_PIN);
     TEST_ASSERT_EQUAL(2000, BoatSensorConfig::TEMPERATURE_READ_DELAY_MS);
 }
@@ -49,6 +57,52 @@ void test_seawater_out_sensor_definition(void) {
     TEST_ASSERT_EQUAL_STRING("seaWaterOutTemperature", sensor.base_name);
     TEST_ASSERT_EQUAL_STRING("Sea Water Out Temperature", sensor.human_label);
     TEST_ASSERT_EQUAL_STRING("propulsion.main.seaWaterOutTemperature", sensor.signal_k_path);
+}
+
+void test_engine_room_sensor_definition(void) {
+    const BoatSensorConfig::TemperatureSensorDef& sensor = BoatSensorConfig::ENGINE_ROOM_TEMP;
+    TEST_ASSERT_EQUAL_STRING("engineRoomTemperature", sensor.base_name);
+    TEST_ASSERT_EQUAL_STRING("Engine Room Temperature", sensor.human_label);
+    TEST_ASSERT_EQUAL_STRING("environment.inside.engineRoom.temperature", sensor.signal_k_path);
+}
+
+void test_engine_room_configuration_is_distinct(void) {
+    const auto& room = BoatSensorConfig::ENGINE_ROOM_TEMP;
+    const BoatSensorConfig::TemperatureSensorDef* existing[] = {
+        &BoatSensorConfig::COOLANT_TEMP,
+        &BoatSensorConfig::SEAWATER_IN_TEMP,
+        &BoatSensorConfig::SEAWATER_OUT_TEMP,
+    };
+    const int room_orders[] = {room.sensor_sort_order, room.linear_sort_order, room.sk_sort_order};
+    const int other_orders[] = {
+        BoatSensorConfig::RPM_CONFIG_SORT_ORDER,
+        BoatSensorConfig::RPM_SK_PATH_SORT_ORDER,
+        BoatSensorConfig::ENGINE_HOURS_CONFIG_SORT_ORDER,
+        BoatSensorConfig::ENGINE_HOURS_SK_SORT_ORDER,
+        BoatSensorConfig::ENGINE_SHUTDOWN_SORT_ORDER,
+    };
+
+    for (const auto* sensor : existing) {
+        TEST_ASSERT_NOT_EQUAL(0, std::strcmp(room.base_name, sensor->base_name));
+        TEST_ASSERT_NOT_EQUAL(0, std::strcmp(room.signal_k_path, sensor->signal_k_path));
+        const int sensor_orders[] = {
+            sensor->sensor_sort_order, sensor->linear_sort_order, sensor->sk_sort_order
+        };
+        for (int room_order : room_orders) {
+            for (int sensor_order : sensor_orders) {
+                TEST_ASSERT_NOT_EQUAL(room_order, sensor_order);
+            }
+        }
+    }
+
+    for (int i = 0; i < 3; ++i) {
+        for (int j = i + 1; j < 3; ++j) {
+            TEST_ASSERT_NOT_EQUAL(room_orders[i], room_orders[j]);
+        }
+        for (int other_order : other_orders) {
+            TEST_ASSERT_NOT_EQUAL(room_orders[i], other_order);
+        }
+    }
 }
 
 // Test temperature sensor sort orders are defined
@@ -96,22 +150,34 @@ void test_temperature_configuration_validity(void) {
     TEST_ASSERT_LESS_THAN(10000, BoatSensorConfig::TEMPERATURE_READ_DELAY_MS);
 }
 
-void setup() {
-    delay(2000); // Service delay
+int runTests() {
     UNITY_BEGIN();
     
-    RUN_TEST(test_temperature_sensor_count);
+    RUN_TEST(test_temperature_read_configuration);
     RUN_TEST(test_coolant_sensor_definition);
     RUN_TEST(test_seawater_in_sensor_definition);
     RUN_TEST(test_seawater_out_sensor_definition);
+    RUN_TEST(test_engine_room_sensor_definition);
+    RUN_TEST(test_engine_room_configuration_is_distinct);
     RUN_TEST(test_temperature_sort_orders);
     RUN_TEST(test_temperature_sort_orders_unique);
     RUN_TEST(test_temperature_sk_paths_unique);
     RUN_TEST(test_temperature_configuration_validity);
     
-    UNITY_END();
+    return UNITY_END();
+}
+
+#ifdef ARDUINO
+void setup() {
+    delay(2000);
+    runTests();
 }
 
 void loop() {
     // Nothing to do here
 }
+#else
+int main(int, char**) {
+    return runTests();
+}
+#endif

@@ -18,12 +18,13 @@ void test_all_pins_unique(void) {
     TEST_ASSERT_NOT_EQUAL(BoatSensorConfig::ONEWIRE_PIN, BoatSensorConfig::RPM_PIN);
 }
 
-// Test all Signal K paths start with 'propulsion'
+// Test the configured Signal K path groups
 void test_sk_paths_format(void) {
     // Signal K uses dot notation, not slash notation
     TEST_ASSERT_EQUAL('p', BoatSensorConfig::COOLANT_TEMP.signal_k_path[0]);
     TEST_ASSERT_EQUAL('p', BoatSensorConfig::SEAWATER_IN_TEMP.signal_k_path[0]);
     TEST_ASSERT_EQUAL('p', BoatSensorConfig::SEAWATER_OUT_TEMP.signal_k_path[0]);
+    TEST_ASSERT_EQUAL('e', BoatSensorConfig::ENGINE_ROOM_TEMP.signal_k_path[0]);
     TEST_ASSERT_EQUAL('p', BoatSensorConfig::RPM_SK_PATH[0]);
 }
 
@@ -58,7 +59,7 @@ void test_labels_not_empty(void) {
 
 // Test configuration contains propulsion-related paths
 void test_engine_related_paths(void) {
-    // All sensors should reference propulsion.main
+    // Engine-related paths should reference propulsion.main
     int found_propulsion = 0;
     if (strstr(BoatSensorConfig::COOLANT_TEMP.signal_k_path, "propulsion") != NULL) found_propulsion++;
     if (strstr(BoatSensorConfig::SEAWATER_IN_TEMP.signal_k_path, "propulsion") != NULL) found_propulsion++;

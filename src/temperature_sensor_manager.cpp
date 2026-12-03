@@ -14,6 +14,7 @@ void TemperatureSensorManager::setupSensors() {
     addSensor(BoatSensorConfig::COOLANT_TEMP);
     addSensor(BoatSensorConfig::SEAWATER_IN_TEMP);
     addSensor(BoatSensorConfig::SEAWATER_OUT_TEMP);
+    addSensor(BoatSensorConfig::ENGINE_ROOM_TEMP);
 }
 
 void TemperatureSensorManager::addSensor(const BoatSensorConfig::TemperatureSensorDef& config) {

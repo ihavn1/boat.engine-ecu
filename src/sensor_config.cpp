@@ -30,4 +30,11 @@ const BoatSensorConfig::TemperatureSensorDef BoatSensorConfig::SEAWATER_OUT_TEMP
     170, 180, 190
 };
 
+const BoatSensorConfig::TemperatureSensorDef BoatSensorConfig::ENGINE_ROOM_TEMP = {
+    "engineRoomTemperature",
+    "environment.inside.engineRoom.temperature",
+    "Engine Room Temperature",
+    250, 260, 270
+};
+
 } // namespace BoatEngine
