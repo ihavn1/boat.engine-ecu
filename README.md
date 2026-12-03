@@ -122,12 +122,22 @@ pio run --target upload
 
 ### First-Time Setup
 
-1. After uploading firmware, the device will create a WiFi access point named "Configure SensESP"
-2. Connect to this network using your phone or computer
-3. A configuration portal should open automatically (or navigate to `192.168.4.1`)
-4. Enter your WiFi credentials and Signal K server details
-5. Give your device a meaningful hostname (e.g., "EngineMonitor")
-6. Click "Save" - the device will reboot and connect to your network
+1. Before building, copy `src/secrets.example.h` to `src/secrets.h` and set the WiFi client (`WIFI_SSID`, `WIFI_PASSWORD`), web admin (`ADMIN_USER`, `ADMIN_PASS`), access point (`AP_SSID`, `AP_PASSWORD`), and OTA (`OTA_PASSWORD`) settings. The local file is ignored by Git. Replace the example passwords and use an AP password of at least 8 characters.
+2. Upload the firmware. With no saved WiFi settings, it connects to the configured WiFi and starts the access point named by `AP_SSID` (the example is **engine-ecu**).
+3. If needed, connect to that access point using `AP_PASSWORD` and open `http://192.168.4.1` to configure the device. Signal K is discovered by mDNS unless configured in the web interface.
+4. When accessing the web interface through the client network, use the configured web admin credentials.
+
+SensESP also uses `AP_SSID` as the default hostname. It applies the WiFi and
+hostname defaults only when no corresponding saved settings exist; a saved
+hostname can also override the default AP name. The admin credentials initialize
+HTTP authentication only when no HTTP configuration is saved. Saved settings
+take precedence and reflashing
+does not erase them; manage existing settings in the web interface. SensESP does
+not require web authentication when accessing the interface through the access
+point, so protect the AP password. OTA uses `OTA_PASSWORD`.
+SensESP's HTTP digest credentials depend on the hostname; after changing the
+hostname, use the access point to update the web admin password if network
+login no longer works.
 
 ### Signal K Server Authorization
 
