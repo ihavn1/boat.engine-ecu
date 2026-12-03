@@ -12,6 +12,15 @@ platform resolved to 6.13.0.
 The native engine-hours and temperature suites passed (25 tests total), and
 the `az-delivery-devkit-v4` firmware build succeeded.
 
+The cleanup was committed in these changes:
+
+- `c1546a4` Preserve saved temperature sensor mappings
+- `8b1fb9e` Preserve live engine-hours count on refresh
+- `b1acd51` Update SensESP dependency to 3.6.0
+- `d84fe3f` Document hardware safety and verification status
+
+The worktree was clean after these commits.
+
 With user authorization, the firmware was uploaded to the ECU. This was a
 normal PlatformIO upload, not a chip-wide erase. The generated partition table
 places NVS at `0x9000` and SPIFFS at `0x3D0000`; neither partition was in the
