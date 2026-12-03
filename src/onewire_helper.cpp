@@ -1,5 +1,8 @@
 #include <string>
 
+#include <ArduinoJson.h>
+#include <SPIFFS.h>
+
 #include "onewire_helper.h"
 
 #include "sensesp/signalk/signalk_metadata.h"
@@ -14,12 +17,36 @@ using namespace sensesp::onewire;
 void add_onewire_temp(DallasTemperatureSensors* dts, unsigned int read_delay,
                       const char* base_name, const char* signal_k_path,
                       const char* human_label, int sensor_sort,
-                      int linear_sort, int sk_sort) {
+                      int linear_sort, int sk_sort, bool persist_address) {
   const std::string onewire_cfg = std::string("/") + base_name + "/oneWire";
   const std::string linear_cfg = std::string("/") + base_name + "/linear";
   const std::string sk_cfg = std::string("/") + base_name + "/skPath";
 
   auto* sensor = new OneWireTemperature(dts, read_delay, onewire_cfg.c_str());
+
+  if (persist_address) {
+    JsonDocument current;
+    JsonObject current_object = current.to<JsonObject>();
+    if (sensor->to_json(current_object) && current["found"].as<bool>()) {
+      const String address = current["address"].as<String>();
+      String filename;
+      bool saved = sensor->save() &&
+          sensor->find_config_file(onewire_cfg.c_str(), filename);
+      if (saved) {
+        File file = SPIFFS.open(filename, "r");
+        JsonDocument stored;
+        saved = file && !deserializeJson(stored, file) &&
+            stored["address"].as<String>() == address;
+        file.close();
+      }
+      if (saved) {
+        ESP_LOGI("TemperatureSensors", "Assigned %s to %s; verify the physical location",
+                 address.c_str(), human_label);
+      } else {
+        ESP_LOGE("TemperatureSensors", "Failed to persist address for %s", human_label);
+      }
+    }
+  }
 
   ConfigItem(sensor)
       ->set_title(human_label)

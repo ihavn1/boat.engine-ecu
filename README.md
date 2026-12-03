@@ -149,12 +149,25 @@ login no longer works.
 
 ### Sensor Mapping
 
+Before erasing flash or migrating firmware, securely record each sensor's
+physical location, OneWire address, calibration and Signal K path from the
+configuration interface. Also record the engine-hours value. Flash erasure
+removes both the sensor settings and the NVS engine-hours counter; the displayed
+engine-hours value is rounded to 0.01 hours and is not a full-resolution
+backup. Record network credentials separately in a secure location, not in Git.
+
 If using multiple temperature sensors:
 
 1. Navigate to the device's web interface (use its IP address or hostname)
 2. Go to the configuration page
 3. Identify each sensor by warming it and observing which reading increases
 4. Adjust the OneWire addresses in the configuration to match your physical setup
+
+The firmware initializes saved addresses before allocating unconfigured sensors.
+When it assigns a newly discovered address automatically, it saves the
+assignment and logs it. Automatic assignment cannot identify the sensor's
+physical location: verify it before relying on the published reading. An
+invalid saved address is reported and is not automatically replaced.
 
 Connect the engine-room DS18B20 to the same data, 3.3 V and ground lines as
 the other sensors, with the shared 4.7 kΩ data-line pull-up. Select its address

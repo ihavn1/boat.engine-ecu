@@ -23,6 +23,9 @@ jobs:
       - name: Run engine-hours tests with coverage
         run: pio test -e native-coverage -f test_engine_hours
 
+      - name: Run temperature configuration tests
+        run: pio test -e native -f test_temperature_manager
+
       - name: Enforce domain coverage
         run: >-
           python -m gcovr
@@ -36,7 +39,9 @@ jobs:
           --fail-under-branch 100
 
       - name: Build ESP32 firmware
-        run: pio run -e az-delivery-devkit-v4
+        run: |
+          cp src/secrets.example.h src/secrets.h
+          pio run -e az-delivery-devkit-v4
 
       - uses: actions/upload-artifact@v4
         with:

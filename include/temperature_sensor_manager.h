@@ -33,7 +33,8 @@ public:
      * @brief Add a single temperature sensor
      * @param config Sensor configuration definition
      */
-    void addSensor(const BoatSensorConfig::TemperatureSensorDef& config);
+    void addSensor(const BoatSensorConfig::TemperatureSensorDef& config,
+                   bool persist_address = false);
     
     /**
      * @brief Get the Dallas Temperature Sensors instance

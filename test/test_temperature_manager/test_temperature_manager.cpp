@@ -4,6 +4,7 @@
 #include <unity.h>
 #include <cstring>
 #include "sensor_config.h"
+#include "temperature_sensor_startup.h"
 
 using namespace BoatEngine;
 
@@ -150,6 +151,33 @@ void test_temperature_configuration_validity(void) {
     TEST_ASSERT_LESS_THAN(10000, BoatSensorConfig::TEMPERATURE_READ_DELAY_MS);
 }
 
+void test_saved_sensor_address_classification(void) {
+    TEST_ASSERT_EQUAL(static_cast<int>(TemperatureAddressState::Configured),
+                      static_cast<int>(classifyTemperatureAddress("28:01:aB:cd:00:00:00:01")));
+    TEST_ASSERT_EQUAL(static_cast<int>(TemperatureAddressState::Unconfigured),
+                      static_cast<int>(classifyTemperatureAddress("00:00:00:00:00:00:00:00")));
+    TEST_ASSERT_EQUAL(static_cast<int>(TemperatureAddressState::Invalid),
+                      static_cast<int>(classifyTemperatureAddress(nullptr)));
+    TEST_ASSERT_EQUAL(static_cast<int>(TemperatureAddressState::Invalid),
+                      static_cast<int>(classifyTemperatureAddress("28:01:00")));
+    TEST_ASSERT_EQUAL(static_cast<int>(TemperatureAddressState::Invalid),
+                      static_cast<int>(classifyTemperatureAddress("28:01:xx:00:00:00:00:01")));
+}
+
+void test_saved_addresses_are_initialized_before_automatic_assignments(void) {
+    const std::vector<TemperatureAddressState> states = {
+        TemperatureAddressState::Unconfigured,
+        TemperatureAddressState::Configured,
+        TemperatureAddressState::Invalid,
+        TemperatureAddressState::Configured
+    };
+    const auto order = temperatureSensorStartupOrder(states);
+    TEST_ASSERT_EQUAL_UINT(3, order.size());
+    TEST_ASSERT_EQUAL_UINT(1, order[0]);
+    TEST_ASSERT_EQUAL_UINT(3, order[1]);
+    TEST_ASSERT_EQUAL_UINT(0, order[2]);
+}
+
 int runTests() {
     UNITY_BEGIN();
     
@@ -163,6 +191,8 @@ int runTests() {
     RUN_TEST(test_temperature_sort_orders_unique);
     RUN_TEST(test_temperature_sk_paths_unique);
     RUN_TEST(test_temperature_configuration_validity);
+    RUN_TEST(test_saved_sensor_address_classification);
+    RUN_TEST(test_saved_addresses_are_initialized_before_automatic_assignments);
     
     return UNITY_END();
 }
