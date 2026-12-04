@@ -156,6 +156,19 @@ removes both the sensor settings and the NVS engine-hours counter; the displayed
 engine-hours value is rounded to 0.01 hours and is not a full-resolution
 backup. Record network credentials separately in a secure location, not in Git.
 
+At startup the firmware mounts SPIFFS without formatting. If that fails, it
+formats only when the entire SPIFFS partition reads as erased (all `0xff`).
+A missing, unreadable or nonblank partition stops startup without formatting:
+sensor readings, RPM and engine-hours tracking are then unavailable, although
+the stored NVS engine-hours value is not intentionally erased. Check the
+serial log and recover the data before taking any destructive action.
+Formatting an erased partition can be interrupted; an interrupted format may
+require manual recovery. SensESP's explicit factory reset still formats SPIFFS.
+This startup protection depends on the current Arduino SPIFFS implementation
+returning successfully when SensESP mounts an already-mounted filesystem;
+recheck that behavior when updating the framework or SensESP. Device behavior
+has not yet been verified.
+
 If using multiple temperature sensors:
 
 1. Navigate to the device's web interface (use its IP address or hostname)
