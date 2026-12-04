@@ -17,3 +17,13 @@ output, when the available tools support it.
   build with `pio run -e az-delivery-devkit-v4`.
 - PlatformIO's serial monitor needs an interactive terminal. Do not pipe its
   stdin; filter or redact output before sharing it.
+
+# ADS1115 sender monitoring
+
+- For ADS1115 work, consult `ADS1115_PLAN.md` and the supplied module overview
+  at `docs/hardware/ads1115-module-datasheet.pdf`. Use the TI ADS1115 datasheet
+  for detailed electrical limits; the module overview does not establish
+  protection against 12 V sender signals or transients.
+- Preserve the original Volvo Penta gauges and alarms. Do not connect sender
+  wires directly to the ADC; independently validate the interface and
+  calibration before enabling engineering readings or advisory alarms.
