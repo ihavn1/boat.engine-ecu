@@ -14,6 +14,10 @@ Do not publish calibrated temperature or pressure, or enable their alarms,
 until independently referenced calibration and validation have succeeded.
 Raw conditioned voltages may be exposed only as clearly labeled diagnostics.
 
+Initial calibration code is present but is not connected to the configuration
+page or any acquisition path. The firmware does not read the ADS1115 or
+publish sender measurements or alarms.
+
 ## Proposed two-channel interface
 
 - Tap each sender wire in parallel without interrupting the original gauge
