@@ -60,6 +60,17 @@ Hardware error behavior still needs verification.
 The small register-level driver uses the platform's Wire library so that
 write and read failures can be reported explicitly and tested with a mock bus.
 
+## Sender-reading foundation
+
+The sender-reading logic is currently an isolated, tested foundation; it is
+not connected to the ADC diagnostic, Signal K, or alarms. It defaults to
+disabled and requires independently validated interface and calibration,
+current input-health evidence, a fresh valid ADC sample, and a voltage within
+the configured curve. It cannot infer sender health from a plausible ADC
+voltage: floating inputs and some open/short faults may be indistinguishable
+from normal readings. Actual validation criteria and input-health detection
+remain to be established before integrating or enabling engineering outputs.
+
 ## Proposed two-channel interface
 
 - Tap each sender wire in parallel without interrupting the original gauge

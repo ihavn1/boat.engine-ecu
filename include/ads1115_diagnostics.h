@@ -4,6 +4,8 @@
 
 namespace BoatEngine {
 
+constexpr float kAds1115VoltsPerCount = 0.000125f;
+
 class Ads1115Bus {
 public:
     virtual ~Ads1115Bus() = default;

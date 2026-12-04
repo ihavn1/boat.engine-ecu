@@ -10,6 +10,7 @@
 
 #include "sender_calibration.h"
 #include "sender_calibration_settings.h"
+#include "sender_reading.h"
 
 using namespace BoatEngine;
 
@@ -271,6 +272,103 @@ void test_numeric_form_converts_psi_and_celsius() {
     TEST_ASSERT_FALSE(senderCalibrationFromJson(object, temperature));
 }
 
+void test_sender_reading_requires_validation_and_known_input_health() {
+    SenderCalibration calibration;
+    TEST_ASSERT_TRUE(calibration.setPoints({{0.5f, 100000.0f}, {1.5f, 300000.0f}}));
+    Ads1115Sample sample;
+    sample.status = Ads1115SampleStatus::Valid;
+    sample.raw = 8000;
+    sample.timestamp_ms = 100;
+    SenderReadingGate gate;
+    float value = 42.0f;
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderReadingStatus::Disabled),
+                      static_cast<int>(evaluateSenderReading(gate, sample, 100, calibration, value)));
+    gate.enabled = true;
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderReadingStatus::InterfaceUnverified),
+                      static_cast<int>(evaluateSenderReading(gate, sample, 100, calibration, value)));
+    gate.interface_validated = true;
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderReadingStatus::CalibrationUnverified),
+                      static_cast<int>(evaluateSenderReading(gate, sample, 100, calibration, value)));
+    gate.calibration_validated = true;
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderReadingStatus::InputUnknown),
+                      static_cast<int>(evaluateSenderReading(gate, sample, 100, calibration, value)));
+    gate.input_quality = SenderInputQuality::Fault;
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderReadingStatus::InputFault),
+                      static_cast<int>(evaluateSenderReading(gate, sample, 100, calibration, value)));
+    gate.input_quality = SenderInputQuality::Validated;
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderReadingStatus::InvalidConfiguration),
+                      static_cast<int>(evaluateSenderReading(gate, sample, 100, calibration, value)));
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 42.0f, value);
+    gate.max_sample_age_ms = 500;
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderReadingStatus::Valid),
+                      static_cast<int>(evaluateSenderReading(gate, sample, 100, calibration, value)));
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, 200000.0f, value);
+}
+
+void test_sender_reading_rejects_unavailable_invalid_stale_and_out_of_range() {
+    SenderCalibration calibration;
+    TEST_ASSERT_TRUE(calibration.setPoints({{0.5f, 10.0f}, {1.5f, 20.0f}}));
+    SenderReadingGate gate;
+    gate.enabled = true;
+    gate.interface_validated = true;
+    gate.calibration_validated = true;
+    gate.input_quality = SenderInputQuality::Validated;
+    gate.max_sample_age_ms = 500;
+    Ads1115Sample sample;
+    float value = 42.0f;
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderReadingStatus::SampleUnavailable),
+                      static_cast<int>(evaluateSenderReading(gate, sample, 100, calibration, value)));
+    sample.status = Ads1115SampleStatus::Invalid;
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderReadingStatus::SampleInvalid),
+                      static_cast<int>(evaluateSenderReading(gate, sample, 100, calibration, value)));
+    sample.status = Ads1115SampleStatus::Valid;
+    sample.raw = -1;
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderReadingStatus::SampleInvalid),
+                      static_cast<int>(evaluateSenderReading(gate, sample, 100, calibration, value)));
+    sample.raw = 0x7fff;
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderReadingStatus::SampleInvalid),
+                      static_cast<int>(evaluateSenderReading(gate, sample, 100, calibration, value)));
+    sample.raw = 8000;
+    sample.timestamp_ms = 100;
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderReadingStatus::SampleStale),
+                      static_cast<int>(evaluateSenderReading(gate, sample, 600, calibration, value)));
+    sample.raw = 2000;
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderReadingStatus::OutsideCalibration),
+                      static_cast<int>(evaluateSenderReading(gate, sample, 100, calibration, value)));
+    sample.raw = 8000;
+    SenderCalibration empty;
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderReadingStatus::CalibrationMissing),
+                      static_cast<int>(evaluateSenderReading(gate, sample, 100, empty, value)));
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 42.0f, value);
+}
+
+void test_sender_reading_uses_independent_curves_and_wrap_safe_age() {
+    SenderCalibration pressure;
+    SenderCalibration temperature;
+    TEST_ASSERT_TRUE(pressure.setPoints({{0.5f, 100000.0f}, {1.5f, 300000.0f}}));
+    TEST_ASSERT_TRUE(temperature.setPoints({{0.5f, 373.15f}, {1.5f, 293.15f}}));
+    SenderReadingGate gate;
+    gate.enabled = true;
+    gate.interface_validated = true;
+    gate.calibration_validated = true;
+    gate.input_quality = SenderInputQuality::Validated;
+    gate.max_sample_age_ms = 100;
+    Ads1115Sample sample;
+    sample.status = Ads1115SampleStatus::Valid;
+    sample.raw = 8000;
+    sample.timestamp_ms = 0xfffffff0;
+    float pressure_value = 0;
+    float temperature_value = 0;
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderReadingStatus::Valid),
+                      static_cast<int>(evaluateSenderReading(gate, sample, 0x10, pressure, pressure_value)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderReadingStatus::Valid),
+                      static_cast<int>(evaluateSenderReading(gate, sample, 0x10, temperature, temperature_value)));
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, 200000.0f, pressure_value);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 333.15f, temperature_value);
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderReadingStatus::SampleStale),
+                      static_cast<int>(evaluateSenderReading(gate, sample, 0x54, pressure, pressure_value)));
+}
+
 class FakeCalibrationSlots : public SenderCalibrationSlots {
 public:
     SenderCalibrationSlotRead read(int slot, std::string& content) override {
@@ -402,6 +500,9 @@ int runTests() {
     RUN_TEST(test_numeric_form_round_trip_validation_and_clear);
     RUN_TEST(test_numeric_form_preserves_larger_existing_curve);
     RUN_TEST(test_numeric_form_converts_psi_and_celsius);
+    RUN_TEST(test_sender_reading_requires_validation_and_known_input_health);
+    RUN_TEST(test_sender_reading_rejects_unavailable_invalid_stale_and_out_of_range);
+    RUN_TEST(test_sender_reading_uses_independent_curves_and_wrap_safe_age);
     RUN_TEST(test_journal_restores_latest_and_recovers_corrupt_slot);
     RUN_TEST(test_journal_failed_write_preserves_previous_curve_on_restart);
     return UNITY_END();

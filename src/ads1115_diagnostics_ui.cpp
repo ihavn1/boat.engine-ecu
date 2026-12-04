@@ -174,7 +174,7 @@ JsonDocument DiagnosticsStatusItem::as_json() {
         const Ads1115Sample& sample = snapshot.samples[channel_];
         if (sample.status == Ads1115SampleStatus::Valid &&
             millis() - sample.timestamp_ms < kStatusStaleMs) {
-            value = String(sample.raw * 0.000125f, 6) + " V";
+            value = String(sample.raw * kAds1115VoltsPerCount, 6) + " V";
         } else if (sample.status == Ads1115SampleStatus::Invalid) {
             value = "Invalid (negative or saturated)";
         } else {
