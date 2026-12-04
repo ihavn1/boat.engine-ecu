@@ -5,6 +5,7 @@
 #include "rpm_sensor_manager.h"
 #include "engine_hours_manager.h"
 #include "sender_calibration_ui.h"
+#include "ads1115_diagnostics_ui.h"
 
 #include "sensesp_app_builder.h"
 #include "sensesp/system/hash.h"
@@ -97,6 +98,7 @@ void setup() {
   sensesp_app = builder.get_app();
 
   setupSenderCalibrationConfiguration();
+  setupAds1115Diagnostics();
 
   // Initialize Temperature Sensor Manager
   // All temperature sensors share the same OneWire bus

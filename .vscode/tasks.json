@@ -29,7 +29,9 @@
 				"-f",
 				"test_temperature_manager",
 				"-f",
-				"test_sender_calibration"
+				"test_sender_calibration",
+				"-f",
+				"test_ads1115_diagnostics"
 			],
 			"isBackground": false,
 			"problemMatcher": []
