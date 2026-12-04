@@ -4,8 +4,9 @@ namespace BoatEngine {
 
 namespace {
 constexpr uint16_t kConfigBase = 0x8383; // Single shot, +/-4.096 V, 128 SPS, comparator off.
-constexpr uint16_t kMuxA0 = 0x4000;
-constexpr uint16_t kMuxA1 = 0x5000;
+constexpr unsigned int kChannels[] = {0, 1, 3};
+constexpr uint16_t kMux[] = {0x4000, 0x5000, 0x7000};
+constexpr unsigned int kChannelCount = sizeof(kChannels) / sizeof(kChannels[0]);
 constexpr uint32_t kConversionTimeoutMs = 250;
 constexpr uint32_t kRetryDelayMs = 1000;
 constexpr uint32_t kStaleMs = 2000;
@@ -21,14 +22,16 @@ void Ads1115Diagnostics::configure(bool enabled, uint8_t address) {
     pending_ = false;
     retry_wait_ = false;
     channel_ = 0;
-    samples_[0] = Ads1115Sample();
-    samples_[1] = Ads1115Sample();
+    for (auto& sample : samples_) {
+        sample = Ads1115Sample();
+    }
     status_ = enabled ? Ads1115Status::Starting : Ads1115Status::Disabled;
 }
 
 void Ads1115Diagnostics::fail(Ads1115Status status, uint32_t now_ms) {
-    samples_[0].status = Ads1115SampleStatus::Unavailable;
-    samples_[1].status = Ads1115SampleStatus::Unavailable;
+    for (auto& sample : samples_) {
+        sample.status = Ads1115SampleStatus::Unavailable;
+    }
     status_ = status;
     pending_ = false;
     retry_wait_ = true;
@@ -52,7 +55,7 @@ void Ads1115Diagnostics::tick(uint32_t now_ms) {
         }
         bus_started_ = true;
     }
-    const uint16_t config = kConfigBase | (channel_ == 0 ? kMuxA0 : kMuxA1);
+    const uint16_t config = kConfigBase | kMux[channel_];
     if (!pending_) {
         if (!bus_.writeRegister(address_, 0x01, config)) {
             fail(Ads1115Status::BusError, now_ms);
@@ -82,18 +85,18 @@ void Ads1115Diagnostics::tick(uint32_t now_ms) {
         fail(Ads1115Status::BusError, now_ms);
         return;
     }
-    Ads1115Sample& sample = samples_[channel_];
+    Ads1115Sample& sample = samples_[kChannels[channel_]];
     sample.raw = raw < 0x7fff ? static_cast<int16_t>(raw) : 0;
     sample.timestamp_ms = now_ms;
     sample.status = raw >= 0x7fff ? Ads1115SampleStatus::Invalid
                                   : Ads1115SampleStatus::Valid;
     status_ = Ads1115Status::Sampling;
-    channel_ ^= 1;
+    channel_ = (channel_ + 1) % kChannelCount;
     pending_ = false;
 }
 
 Ads1115Sample Ads1115Diagnostics::sample(unsigned int channel, uint32_t now_ms) const {
-    if (channel >= 2) {
+    if (channel >= 4 || channel == 2) {
         return Ads1115Sample();
     }
     Ads1115Sample result = samples_[channel];

@@ -86,6 +86,16 @@ void test_samples_channels_and_expires_stale_values() {
     bus.conversion = 16000;
     diagnostics.tick(400);
     TEST_ASSERT_EQUAL(16000, diagnostics.sample(1, 400).raw);
+    diagnostics.tick(500);
+    TEST_ASSERT_EQUAL_HEX16(0xf383, bus.config);
+    bus.config_read = bus.config;
+    bus.conversion = 12000;
+    diagnostics.tick(600);
+    TEST_ASSERT_EQUAL(12000, diagnostics.sample(3, 600).raw);
+    TEST_ASSERT_EQUAL(static_cast<int>(Ads1115SampleStatus::Unavailable),
+                      static_cast<int>(diagnostics.sample(2, 600).status));
+    diagnostics.tick(700);
+    TEST_ASSERT_EQUAL_HEX16(0xc383, bus.config);
     TEST_ASSERT_EQUAL(static_cast<int>(Ads1115Status::Sampling),
                       static_cast<int>(diagnostics.status()));
     TEST_ASSERT_EQUAL(static_cast<int>(Ads1115SampleStatus::Unavailable),
@@ -96,6 +106,8 @@ void test_samples_channels_and_expires_stale_values() {
     TEST_ASSERT_EQUAL(writes, bus.writes);
     TEST_ASSERT_EQUAL(static_cast<int>(Ads1115SampleStatus::Unavailable),
                       static_cast<int>(diagnostics.sample(1, 5000).status));
+    TEST_ASSERT_EQUAL(static_cast<int>(Ads1115SampleStatus::Unavailable),
+                      static_cast<int>(diagnostics.sample(3, 5000).status));
 }
 
 void test_bus_failure_invalidates_and_retries() {
@@ -193,6 +205,34 @@ void test_failed_bus_initialization_retries() {
     TEST_ASSERT_EQUAL(1, bus.writes);
 }
 
+void test_a3_invalid_stale_and_bus_failure_are_unavailable() {
+    FakeBus bus;
+    Ads1115Diagnostics diagnostics(bus);
+    diagnostics.configure(true, 0x48);
+    for (uint32_t t = 0; t < 600; t += 200) {
+        diagnostics.tick(t);
+        bus.config_read = bus.config;
+        bus.conversion = t == 400 ? 0x7fff : 8000;
+        diagnostics.tick(t + 100);
+    }
+    TEST_ASSERT_EQUAL(static_cast<int>(Ads1115SampleStatus::Invalid),
+                      static_cast<int>(diagnostics.sample(3, 500).status));
+    for (uint32_t t = 600; t < 1200; t += 200) {
+        diagnostics.tick(t);
+        bus.config_read = bus.config;
+        bus.conversion = 8000;
+        diagnostics.tick(t + 100);
+    }
+    TEST_ASSERT_EQUAL(static_cast<int>(Ads1115SampleStatus::Valid),
+                      static_cast<int>(diagnostics.sample(3, 1100).status));
+    TEST_ASSERT_EQUAL(static_cast<int>(Ads1115SampleStatus::Unavailable),
+                      static_cast<int>(diagnostics.sample(3, 3100).status));
+    bus.write_ok = false;
+    diagnostics.tick(1200);
+    TEST_ASSERT_EQUAL(static_cast<int>(Ads1115SampleStatus::Unavailable),
+                      static_cast<int>(diagnostics.sample(3, 1200).status));
+}
+
 int runTests() {
     UNITY_BEGIN();
     RUN_TEST(test_disabled_does_not_touch_bus);
@@ -202,6 +242,7 @@ int runTests() {
     RUN_TEST(test_negative_and_saturated_codes_are_invalid);
     RUN_TEST(test_read_failure_and_address_change_clear_old_samples);
     RUN_TEST(test_failed_bus_initialization_retries);
+    RUN_TEST(test_a3_invalid_stale_and_bus_failure_are_unavailable);
     return UNITY_END();
 }
 

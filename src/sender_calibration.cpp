@@ -48,4 +48,26 @@ SenderCalibrationResult SenderCalibration::evaluate(float voltage, float& value)
     return SenderCalibrationResult::OutOfRange;
 }
 
+bool SenderRatioCalibration::setPoints(const std::vector<SenderRatioCalibrationPoint>& points) {
+    if (points.size() > SenderCalibration::MAX_POINTS) {
+        return false;
+    }
+    std::vector<SenderCalibrationPoint> ratios;
+    ratios.reserve(points.size());
+    for (const auto& point : points) {
+        if (!std::isfinite(point.sender_voltage) || point.sender_voltage < 0 ||
+            !std::isfinite(point.reference_voltage) || point.reference_voltage <= 0) {
+            return false;
+        }
+        ratios.push_back({point.sender_voltage / point.reference_voltage, point.value});
+    }
+    SenderCalibration curve;
+    if (!curve.setPoints(ratios)) {
+        return false;
+    }
+    points_ = points;
+    curve_ = curve;
+    return true;
+}
+
 } // namespace BoatEngine

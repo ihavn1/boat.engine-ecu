@@ -4,7 +4,7 @@
 
 namespace BoatEngine {
 
-constexpr float kAds1115VoltsPerCount = 0.000125f;
+constexpr double kAds1115VoltsPerCount = 0.000125;
 
 class Ads1115Bus {
 public:
@@ -57,7 +57,7 @@ private:
     uint32_t started_ms_ = 0;
     uint32_t retry_ms_ = 0;
     Ads1115Status status_ = Ads1115Status::Disabled;
-    Ads1115Sample samples_[2];
+    Ads1115Sample samples_[4];
 };
 
 } // namespace BoatEngine
