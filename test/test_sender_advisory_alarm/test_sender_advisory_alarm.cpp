@@ -9,8 +9,13 @@
 #include <unity.h>
 
 #include "sender_advisory_alarm.h"
+#include "sender_advisory_nvs.h"
 #include "sender_advisory_retention.h"
 #include "sender_advisory_store.h"
+
+#ifndef ARDUINO
+#include <Preferences.h>
+#endif
 
 using namespace BoatEngine;
 
@@ -550,6 +555,89 @@ void test_retention_selects_its_own_channel_when_sharing_store() {
     TEST_ASSERT_TRUE(active);
 }
 
+#ifndef ARDUINO
+void test_nvs_adapter_separates_channels_and_preserves_engine_hours() {
+    PreferencesMock& mock = preferencesMock();
+    mock = PreferencesMock{};
+    const std::vector<uint8_t> engine_hours = {1, 2, 3, 4};
+    mock.namespaces["engine-hours"]["runtime_ms"] = engine_hours;
+    SenderAdvisoryNvs nvs;
+    SenderAdvisoryRecordStore store(nvs);
+    const auto oil = SenderAdvisoryKind::LowOilPressure;
+    const auto temperature = SenderAdvisoryKind::HighCoolantTemperature;
+    bool active = true;
+    TEST_ASSERT_FALSE(store.read(oil, active));
+    TEST_ASSERT_TRUE(active);
+    TEST_ASSERT_TRUE(store.write(oil, false));
+    TEST_ASSERT_TRUE(store.write(temperature, true));
+    TEST_ASSERT_TRUE(store.read(oil, active));
+    TEST_ASSERT_FALSE(active);
+    TEST_ASSERT_TRUE(store.read(temperature, active));
+    TEST_ASSERT_TRUE(active);
+    TEST_ASSERT_TRUE(mock.namespaces["engine-hours"]["runtime_ms"] == engine_hours);
+    TEST_ASSERT_EQUAL(2, mock.namespaces["sender-alarm"].size());
+    TEST_ASSERT_EQUAL(mock.begins - 1, mock.ends);
+}
+
+void test_nvs_adapter_reports_open_short_io_and_invalid_record() {
+    PreferencesMock& mock = preferencesMock();
+    mock = PreferencesMock{};
+    SenderAdvisoryNvs nvs;
+    SenderAdvisoryRecordStore store(nvs);
+    const auto oil = SenderAdvisoryKind::LowOilPressure;
+    bool active = true;
+    mock.fail_begin = true;
+    TEST_ASSERT_FALSE(store.write(oil, false));
+    TEST_ASSERT_FALSE(store.read(oil, active));
+    TEST_ASSERT_EQUAL(0, mock.ends);
+    mock.fail_begin = false;
+    mock.max_write = 4;
+    TEST_ASSERT_FALSE(store.write(oil, false));
+    TEST_ASSERT_FALSE(store.read(oil, active));
+    TEST_ASSERT_TRUE(active);
+    mock.max_write = std::numeric_limits<size_t>::max();
+    TEST_ASSERT_TRUE(store.write(oil, false));
+    mock.max_read = 4;
+    TEST_ASSERT_FALSE(store.read(oil, active));
+    TEST_ASSERT_TRUE(active);
+    mock.max_read = std::numeric_limits<size_t>::max();
+    mock.namespaces["sender-alarm"]["oil"][0] ^= 1;
+    TEST_ASSERT_FALSE(store.read(oil, active));
+    TEST_ASSERT_TRUE(active);
+    TEST_ASSERT_EQUAL(mock.begins - 2, mock.ends);
+}
+
+void test_nvs_failure_and_rollback_remain_unknown_after_restart() {
+    PreferencesMock& mock = preferencesMock();
+    mock = PreferencesMock{};
+    SenderAdvisoryNvs nvs;
+    SenderAdvisoryRecordStore store(nvs);
+    SenderAdvisoryRetention retention(SenderAdvisoryKind::LowOilPressure, store);
+    SenderAdvisoryConfig config = lowPressureConfig();
+    config.activation_delay_ms = 0;
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryRetentionResult::Applied),
+                      static_cast<int>(retention.configure(config)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryRetentionResult::Applied),
+                      static_cast<int>(retention.initialize(false)));
+    const auto stale_normal = mock.namespaces["sender-alarm"]["oil"];
+    mock.max_write = 4;
+    auto result = retention.update(
+        SenderReadingStatus::Valid, 100000, EngineRunState::Running, 0);
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Unknown), static_cast<int>(result.status));
+    TEST_ASSERT_TRUE(result.storage_error);
+
+    mock.namespaces["sender-alarm"]["oil"] = stale_normal;
+    const unsigned int reads_before_restart = mock.reads;
+    SenderAdvisoryRetention rebooted(SenderAdvisoryKind::LowOilPressure, store);
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryRetentionResult::Applied),
+                      static_cast<int>(rebooted.configure(config)));
+    result = rebooted.update(SenderReadingStatus::Valid, 230000, EngineRunState::Running, 1);
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Unknown), static_cast<int>(result.status));
+    TEST_ASSERT_FALSE(result.storage_error);
+    TEST_ASSERT_EQUAL(reads_before_restart, mock.reads);
+}
+#endif
+
 int runTests() {
     UNITY_BEGIN();
     RUN_TEST(test_low_pressure_requires_running_and_uses_delays_and_hysteresis);
@@ -570,6 +658,11 @@ int runTests() {
     RUN_TEST(test_advisory_record_io_failures_are_reported);
     RUN_TEST(test_record_store_failure_locks_retention_and_restart_stays_unknown);
     RUN_TEST(test_retention_selects_its_own_channel_when_sharing_store);
+#ifndef ARDUINO
+    RUN_TEST(test_nvs_adapter_separates_channels_and_preserves_engine_hours);
+    RUN_TEST(test_nvs_adapter_reports_open_short_io_and_invalid_record);
+    RUN_TEST(test_nvs_failure_and_rollback_remain_unknown_after_restart);
+#endif
     return UNITY_END();
 }
 

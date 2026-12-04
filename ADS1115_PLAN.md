@@ -97,7 +97,9 @@ handling must not jeopardize engine-hours persistence.
 Records reject wrong channels, invalid formats and single-bit corruption,
 but do not establish freshness or protect against every corruption. The store
 is not connected to a live advisory, and readback alone does not prove
-durability. The NVS adapter has been built but not exercised on a device.
+durability. Native tests exercise the NVS adapter with a simulated Preferences
+backend, including failures and a stale rollback. The adapter has been built
+but not exercised on a device.
 Deep sleep, power loss, configuration changes, NVS capacity and actual storage
 faults require a trustworthy design and hardware verification before live
 integration.
