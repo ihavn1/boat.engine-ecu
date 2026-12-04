@@ -24,7 +24,7 @@ jobs:
         run: pio test -e native-coverage -f test_engine_hours
 
       - name: Run temperature and sender tests
-        run: pio test -e native -f test_temperature_manager -f test_sender_calibration -f test_ads1115_diagnostics
+        run: pio test -e native -f test_temperature_manager -f test_sender_calibration -f test_ads1115_diagnostics -f test_sender_advisory_alarm
 
       - name: Enforce domain coverage
         run: >-

@@ -31,7 +31,9 @@
 				"-f",
 				"test_sender_calibration",
 				"-f",
-				"test_ads1115_diagnostics"
+				"test_ads1115_diagnostics",
+				"-f",
+				"test_sender_advisory_alarm"
 			],
 			"isBackground": false,
 			"problemMatcher": []

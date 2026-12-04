@@ -71,6 +71,26 @@ voltage: floating inputs and some open/short faults may be indistinguishable
 from normal readings. Actual validation criteria and input-health detection
 remain to be established before integrating or enabling engineering outputs.
 
+## Advisory-alarm foundation
+
+The advisory state machine is isolated from live inputs and notifications.
+It starts disabled and requires explicit thresholds and hysteresis; pressure
+uses Pa and temperature uses K. Low-pressure evaluation requires confirmed
+engine running. Unknown data produces Unknown, and stopped suppresses the
+low-pressure advisory rather than reporting it safe. A previously active
+advisory is retained during data loss or a stopped state and can clear only
+after fresh recovery data meets the hysteresis and recovery delay. Disabling
+an initialized advisory clears its in-memory state. A configured maximum
+observation gap resets pending activation or recovery timers so two distant
+samples cannot be mistaken for continuous evidence.
+
+The state machine cannot persist its latch by itself. After an ECU restart it
+reports Unknown until trustworthy retained state is restored or a confirmed
+first-time initialization is supplied. Durable, failure-aware retention and
+safe restoration across deep sleep, power loss and configuration changes
+must be implemented and verified before connecting it to live alarms.
+No thresholds, hysteresis or delays here are recommendations for the engine.
+
 ## Proposed two-channel interface
 
 - Tap each sender wire in parallel without interrupting the original gauge
@@ -174,4 +194,8 @@ remain to be established before integrating or enabling engineering outputs.
   comparisons but are not independent measurement standards.
 - Supplied module overview:
   [ADS1115 module datasheet](docs/hardware/ads1115-module-datasheet.pdf).
+- Supplied module schematic:
+  [ADS1115 module schematic](docs/hardware/ads1115-module-schematic.pdf).
+  It shows the analog inputs connected directly to the ADC; verify it against
+  the actual module and do not treat it as sender-input protection.
 - Reference: [TI ADS1115 documentation](https://www.ti.com/product/ADS1115).

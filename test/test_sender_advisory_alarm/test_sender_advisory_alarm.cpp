@@ -1,0 +1,248 @@
+#include <limits>
+
+#ifdef ARDUINO
+#include <Arduino.h>
+#endif
+
+#include <unity.h>
+
+#include "sender_advisory_alarm.h"
+
+using namespace BoatEngine;
+
+void setUp() {}
+void tearDown() {}
+
+SenderAdvisoryConfig lowPressureConfig() {
+    SenderAdvisoryConfig config;
+    config.enabled = true;
+    config.threshold = 200000.0f;
+    config.hysteresis = 20000.0f;
+    config.activation_delay_ms = 1000;
+    config.recovery_delay_ms = 500;
+    config.max_observation_gap_ms = 1000;
+    return config;
+}
+
+void test_low_pressure_requires_running_and_uses_delays_and_hysteresis() {
+    SenderAdvisoryAlarm alarm(SenderAdvisoryKind::LowOilPressure);
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Disabled),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 100000,
+                                                    EngineRunState::Running, 0)));
+    alarm.restoreRetainedState(false);
+    TEST_ASSERT_TRUE(alarm.configure(lowPressureConfig()));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Unknown),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 100000,
+                                                    EngineRunState::Unknown, 0)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Suppressed),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 100000,
+                                                    EngineRunState::Stopped, 1000)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Normal),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 200000,
+                                                    EngineRunState::Running, 2000)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Pending),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 190000,
+                                                    EngineRunState::Running, 2100)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Pending),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 190000,
+                                                    EngineRunState::Running, 3099)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Active),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 190000,
+                                                    EngineRunState::Running, 3100)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Active),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 210000,
+                                                    EngineRunState::Running, 3200)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Active),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 220000,
+                                                    EngineRunState::Running, 3300)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Active),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 220000,
+                                                    EngineRunState::Running, 3799)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Normal),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 220000,
+                                                    EngineRunState::Running, 3800)));
+}
+
+void test_data_loss_and_stopping_preserve_active_advisory() {
+    SenderAdvisoryAlarm alarm(SenderAdvisoryKind::LowOilPressure);
+    alarm.restoreRetainedState(false);
+    SenderAdvisoryConfig config = lowPressureConfig();
+    config.activation_delay_ms = 0;
+    TEST_ASSERT_TRUE(alarm.configure(config));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Active),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 100000,
+                                                    EngineRunState::Running, 0)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Unknown),
+                      static_cast<int>(alarm.update(SenderReadingStatus::SampleStale, 0,
+                                                    EngineRunState::Running, 100)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Active),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 100000,
+                                                    EngineRunState::Running, 200)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Suppressed),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 230000,
+                                                    EngineRunState::Stopped, 300)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Active),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 230000,
+                                                    EngineRunState::Running, 400)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Unknown),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 230000,
+                                                    EngineRunState::Unknown, 600)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Active),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 230000,
+                                                    EngineRunState::Running, 900)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Normal),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 230000,
+                                                    EngineRunState::Running, 1400)));
+}
+
+void test_high_temperature_does_not_depend_on_rpm() {
+    SenderAdvisoryAlarm alarm(SenderAdvisoryKind::HighCoolantTemperature);
+    alarm.restoreRetainedState(false);
+    SenderAdvisoryConfig config;
+    config.enabled = true;
+    config.threshold = 373.15f;
+    config.hysteresis = 5.0f;
+    config.activation_delay_ms = 100;
+    config.max_observation_gap_ms = 200;
+    TEST_ASSERT_TRUE(alarm.configure(config));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Pending),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 380,
+                                                    EngineRunState::Unknown, 0)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Active),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 380,
+                                                    EngineRunState::Unknown, 100)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Active),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 370,
+                                                    EngineRunState::Stopped, 200)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Normal),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 368,
+                                                    EngineRunState::Unknown, 300)));
+}
+
+void test_pending_timer_resets_on_interruption_and_clock_regression() {
+    SenderAdvisoryAlarm alarm(SenderAdvisoryKind::LowOilPressure);
+    alarm.restoreRetainedState(false);
+    TEST_ASSERT_TRUE(alarm.configure(lowPressureConfig()));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Pending),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 100000,
+                                                    EngineRunState::Running, 1000)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Unknown),
+                      static_cast<int>(alarm.update(SenderReadingStatus::SampleUnavailable, 0,
+                                                    EngineRunState::Running, 1500)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Pending),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 100000,
+                                                    EngineRunState::Running, 2000)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Pending),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 100000,
+                                                    EngineRunState::Running, 1900)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Active),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 100000,
+                                                    EngineRunState::Running, 2900)));
+}
+
+void test_invalid_configuration_and_input_do_not_report_safe() {
+    SenderAdvisoryAlarm alarm(SenderAdvisoryKind::LowOilPressure);
+    alarm.restoreRetainedState(false);
+    SenderAdvisoryConfig config;
+    config.enabled = true;
+    TEST_ASSERT_FALSE(alarm.configure(config));
+    config = lowPressureConfig();
+    TEST_ASSERT_TRUE(alarm.configure(config));
+    config.hysteresis = -1;
+    TEST_ASSERT_FALSE(alarm.configure(config));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Unknown),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid,
+                                                    std::numeric_limits<float>::quiet_NaN(),
+                                                    EngineRunState::Running, 0)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Unknown),
+                      static_cast<int>(alarm.update(SenderReadingStatus::InputUnknown, 250000,
+                                                    EngineRunState::Running, 0)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Pending),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 190000,
+                                                    EngineRunState::Running, 100)));
+}
+
+void test_reboot_requires_known_retained_state() {
+    SenderAdvisoryAlarm alarm(SenderAdvisoryKind::LowOilPressure);
+    SenderAdvisoryConfig config = lowPressureConfig();
+    config.activation_delay_ms = 0;
+    TEST_ASSERT_TRUE(alarm.configure(config));
+    bool retained = false;
+    TEST_ASSERT_FALSE(alarm.retainedState(retained));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Unknown),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 100000,
+                                                    EngineRunState::Running, 0)));
+    alarm.restoreRetainedState(false);
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Active),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 100000,
+                                                    EngineRunState::Running, 1)));
+    TEST_ASSERT_TRUE(alarm.retainedState(retained));
+    TEST_ASSERT_TRUE(retained);
+
+    SenderAdvisoryAlarm rebooted(SenderAdvisoryKind::LowOilPressure);
+    TEST_ASSERT_TRUE(rebooted.configure(config));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Unknown),
+                      static_cast<int>(rebooted.update(SenderReadingStatus::Valid, 230000,
+                                                       EngineRunState::Running, 1000)));
+    rebooted.restoreRetainedState(retained);
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Active),
+                      static_cast<int>(rebooted.update(SenderReadingStatus::Valid, 230000,
+                                                       EngineRunState::Running, 1000)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Normal),
+                      static_cast<int>(rebooted.update(SenderReadingStatus::Valid, 230000,
+                                                       EngineRunState::Running, 1500)));
+}
+
+void test_observation_gaps_reset_activation_and_recovery_timers() {
+    SenderAdvisoryAlarm alarm(SenderAdvisoryKind::LowOilPressure);
+    alarm.restoreRetainedState(false);
+    SenderAdvisoryConfig config = lowPressureConfig();
+    config.max_observation_gap_ms = 500;
+    TEST_ASSERT_TRUE(alarm.configure(config));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Pending),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 100000,
+                                                    EngineRunState::Running, 0)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Pending),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 100000,
+                                                    EngineRunState::Running, 1000)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Pending),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 100000,
+                                                    EngineRunState::Running, 1500)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Active),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 100000,
+                                                    EngineRunState::Running, 2000)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Active),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 230000,
+                                                    EngineRunState::Running, 2100)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Active),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 230000,
+                                                    EngineRunState::Running, 3100)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Normal),
+                      static_cast<int>(alarm.update(SenderReadingStatus::Valid, 230000,
+                                                    EngineRunState::Running, 3600)));
+}
+
+int runTests() {
+    UNITY_BEGIN();
+    RUN_TEST(test_low_pressure_requires_running_and_uses_delays_and_hysteresis);
+    RUN_TEST(test_data_loss_and_stopping_preserve_active_advisory);
+    RUN_TEST(test_high_temperature_does_not_depend_on_rpm);
+    RUN_TEST(test_pending_timer_resets_on_interruption_and_clock_regression);
+    RUN_TEST(test_invalid_configuration_and_input_do_not_report_safe);
+    RUN_TEST(test_reboot_requires_known_retained_state);
+    RUN_TEST(test_observation_gaps_reset_activation_and_recovery_timers);
+    return UNITY_END();
+}
+
+#ifdef ARDUINO
+void setup() {
+    delay(2000);
+    runTests();
+}
+
+void loop() {}
+#else
+int main() {
+    return runTests();
+}
+#endif
