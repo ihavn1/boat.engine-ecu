@@ -1,4 +1,6 @@
+#include <algorithm>
 #include <limits>
+#include <vector>
 
 #ifdef ARDUINO
 #include <Arduino.h>
@@ -8,6 +10,7 @@
 
 #include "sender_advisory_alarm.h"
 #include "sender_advisory_retention.h"
+#include "sender_advisory_store.h"
 
 using namespace BoatEngine;
 
@@ -225,7 +228,7 @@ void test_observation_gaps_reset_activation_and_recovery_timers() {
 
 class FakeAdvisoryStore : public SenderAdvisoryStore {
 public:
-    bool write(bool active) override {
+    bool write(SenderAdvisoryKind, bool active) override {
         ++writes;
         if (write_succeeds || write_before_failure) {
             stored = active;
@@ -233,7 +236,7 @@ public:
         return write_succeeds;
     }
 
-    bool read(bool& active) override {
+    bool read(SenderAdvisoryKind, bool& active) override {
         ++reads;
         if (!read_succeeds) {
             return false;
@@ -407,6 +410,146 @@ void test_retention_interrupted_write_cannot_make_restart_normal() {
     TEST_ASSERT_FALSE(result.storage_error);
 }
 
+class FakeAdvisoryRecordIO : public SenderAdvisoryRecordIO {
+public:
+    bool write(SenderAdvisoryKind kind, const uint8_t* data, size_t size) override {
+        const int index = channel(kind);
+        if (index < 0 || !write_succeeds) {
+            return false;
+        }
+        records[index].assign(data, data + size);
+        return true;
+    }
+
+    bool read(SenderAdvisoryKind kind, uint8_t* data, size_t size) override {
+        const int index = channel(kind);
+        if (index < 0 || !read_succeeds || records[index].size() != size) {
+            return false;
+        }
+        std::copy(records[index].begin(), records[index].end(), data);
+        return true;
+    }
+
+    static int channel(SenderAdvisoryKind kind) {
+        if (kind == SenderAdvisoryKind::LowOilPressure) {
+            return 0;
+        }
+        if (kind == SenderAdvisoryKind::HighCoolantTemperature) {
+            return 1;
+        }
+        return -1;
+    }
+
+    std::vector<uint8_t> records[2];
+    bool write_succeeds = true;
+    bool read_succeeds = true;
+};
+
+void test_advisory_record_channels_are_independent_and_reject_wrong_channel() {
+    FakeAdvisoryRecordIO io;
+    SenderAdvisoryRecordStore store(io);
+    const auto oil = SenderAdvisoryKind::LowOilPressure;
+    const auto temperature = SenderAdvisoryKind::HighCoolantTemperature;
+    bool active = true;
+    TEST_ASSERT_FALSE(store.read(oil, active));
+    TEST_ASSERT_TRUE(active);
+    TEST_ASSERT_TRUE(store.write(oil, false));
+    TEST_ASSERT_TRUE(store.write(temperature, true));
+    TEST_ASSERT_TRUE(store.read(oil, active));
+    TEST_ASSERT_FALSE(active);
+    TEST_ASSERT_TRUE(store.read(temperature, active));
+    TEST_ASSERT_TRUE(active);
+
+    io.records[0] = io.records[1];
+    active = false;
+    TEST_ASSERT_FALSE(store.read(oil, active));
+    TEST_ASSERT_FALSE(active);
+    const auto invalid = static_cast<SenderAdvisoryKind>(-1);
+    TEST_ASSERT_FALSE(store.write(invalid, true));
+    TEST_ASSERT_FALSE(store.read(invalid, active));
+}
+
+void test_advisory_record_rejects_single_bit_corruption() {
+    FakeAdvisoryRecordIO io;
+    SenderAdvisoryRecordStore store(io);
+    for (auto kind : {SenderAdvisoryKind::LowOilPressure,
+                      SenderAdvisoryKind::HighCoolantTemperature}) {
+        const int channel = FakeAdvisoryRecordIO::channel(kind);
+        for (bool state : {false, true}) {
+            TEST_ASSERT_TRUE(store.write(kind, state));
+            const auto valid = io.records[channel];
+            for (size_t byte = 0; byte < valid.size(); ++byte) {
+                for (unsigned int bit = 0; bit < 8; ++bit) {
+                    io.records[channel] = valid;
+                    io.records[channel][byte] ^= static_cast<uint8_t>(1u << bit);
+                    bool active = !state;
+                    TEST_ASSERT_FALSE(store.read(kind, active));
+                    TEST_ASSERT_EQUAL(!state, active);
+                }
+            }
+        }
+    }
+}
+
+void test_advisory_record_io_failures_are_reported() {
+    FakeAdvisoryRecordIO io;
+    SenderAdvisoryRecordStore store(io);
+    const auto oil = SenderAdvisoryKind::LowOilPressure;
+    TEST_ASSERT_TRUE(store.write(oil, true));
+    io.records[0].pop_back();
+    bool active = false;
+    TEST_ASSERT_FALSE(store.read(oil, active));
+    TEST_ASSERT_FALSE(active);
+    io.write_succeeds = false;
+    TEST_ASSERT_FALSE(store.write(oil, false));
+    io.write_succeeds = true;
+    TEST_ASSERT_TRUE(store.write(oil, true));
+    io.read_succeeds = false;
+    TEST_ASSERT_FALSE(store.read(oil, active));
+    TEST_ASSERT_FALSE(active);
+}
+
+void test_record_store_failure_locks_retention_and_restart_stays_unknown() {
+    FakeAdvisoryRecordIO io;
+    SenderAdvisoryRecordStore store(io);
+    SenderAdvisoryRetention retention(SenderAdvisoryKind::LowOilPressure, store);
+    SenderAdvisoryConfig config = lowPressureConfig();
+    config.activation_delay_ms = 0;
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryRetentionResult::Applied),
+                      static_cast<int>(retention.configure(config)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryRetentionResult::Applied),
+                      static_cast<int>(retention.initialize(false)));
+    io.write_succeeds = false;
+    const auto result = retention.update(
+        SenderReadingStatus::Valid, 100000, EngineRunState::Running, 0);
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Unknown), static_cast<int>(result.status));
+    TEST_ASSERT_TRUE(result.storage_error);
+
+    SenderAdvisoryRetention rebooted(SenderAdvisoryKind::LowOilPressure, store);
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryRetentionResult::Applied),
+                      static_cast<int>(rebooted.configure(config)));
+    const auto restarted = rebooted.update(
+        SenderReadingStatus::Valid, 230000, EngineRunState::Running, 1);
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Unknown), static_cast<int>(restarted.status));
+    TEST_ASSERT_FALSE(restarted.storage_error);
+}
+
+void test_retention_selects_its_own_channel_when_sharing_store() {
+    FakeAdvisoryRecordIO io;
+    SenderAdvisoryRecordStore store(io);
+    SenderAdvisoryRetention oil(SenderAdvisoryKind::LowOilPressure, store);
+    SenderAdvisoryRetention temperature(SenderAdvisoryKind::HighCoolantTemperature, store);
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryRetentionResult::Applied),
+                      static_cast<int>(oil.initialize(false)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryRetentionResult::Applied),
+                      static_cast<int>(temperature.initialize(true)));
+    bool active = true;
+    TEST_ASSERT_TRUE(store.read(SenderAdvisoryKind::LowOilPressure, active));
+    TEST_ASSERT_FALSE(active);
+    TEST_ASSERT_TRUE(store.read(SenderAdvisoryKind::HighCoolantTemperature, active));
+    TEST_ASSERT_TRUE(active);
+}
+
 int runTests() {
     UNITY_BEGIN();
     RUN_TEST(test_low_pressure_requires_running_and_uses_delays_and_hysteresis);
@@ -422,6 +565,11 @@ int runTests() {
     RUN_TEST(test_retention_does_not_report_recovery_or_disable_on_failed_write);
     RUN_TEST(test_retention_failed_initialization_cannot_be_retried);
     RUN_TEST(test_retention_interrupted_write_cannot_make_restart_normal);
+    RUN_TEST(test_advisory_record_channels_are_independent_and_reject_wrong_channel);
+    RUN_TEST(test_advisory_record_rejects_single_bit_corruption);
+    RUN_TEST(test_advisory_record_io_failures_are_reported);
+    RUN_TEST(test_record_store_failure_locks_retention_and_restart_stays_unknown);
+    RUN_TEST(test_retention_selects_its_own_channel_when_sharing_store);
     return UNITY_END();
 }
 

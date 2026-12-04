@@ -4,7 +4,7 @@ namespace BoatEngine {
 
 bool SenderAdvisoryRetention::persist(bool active) {
     bool stored = !active;
-    if (!store_.write(active) || !store_.read(stored) || stored != active) {
+    if (!store_.write(kind_, active) || !store_.read(kind_, stored) || stored != active) {
         storage_error_ = true;
         return false;
     }

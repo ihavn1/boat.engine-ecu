@@ -90,10 +90,17 @@ it in Unknown with an explicit storage error. An uncertain restart begins
 Unknown, including when a previously stored value says normal or active:
 that value alone cannot prove what happened before power was lost. A separately
 confirmed initialization is required; the coordinator does not establish
-one itself. The backing store is only an interface, with no device storage
-implementation, and readback alone does not prove durability. Deep sleep,
-power loss, configuration changes and actual storage faults require a
-trustworthy design and hardware verification before live integration.
+one itself. An isolated NVS store uses a separate `sender-alarm` namespace
+with per-channel records, without changing engine-hours keys or SPIFFS.
+It shares the existing NVS partition with engine hours; capacity and fault
+handling must not jeopardize engine-hours persistence.
+Records reject wrong channels, invalid formats and single-bit corruption,
+but do not establish freshness or protect against every corruption. The store
+is not connected to a live advisory, and readback alone does not prove
+durability. The NVS adapter has been built but not exercised on a device.
+Deep sleep, power loss, configuration changes, NVS capacity and actual storage
+faults require a trustworthy design and hardware verification before live
+integration.
 No thresholds, hysteresis or delays here are recommendations for the engine.
 
 ## Proposed two-channel interface

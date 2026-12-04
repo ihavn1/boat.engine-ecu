@@ -7,8 +7,8 @@ namespace BoatEngine {
 class SenderAdvisoryStore {
 public:
     virtual ~SenderAdvisoryStore() = default;
-    virtual bool write(bool active) = 0;
-    virtual bool read(bool& active) = 0;
+    virtual bool write(SenderAdvisoryKind kind, bool active) = 0;
+    virtual bool read(SenderAdvisoryKind kind, bool& active) = 0;
 };
 
 enum class SenderAdvisoryRetentionResult {
@@ -26,7 +26,7 @@ struct SenderAdvisoryUpdate {
 class SenderAdvisoryRetention {
 public:
     SenderAdvisoryRetention(SenderAdvisoryKind kind, SenderAdvisoryStore& store)
-        : alarm_(kind), store_(store) {}
+        : kind_(kind), alarm_(kind), store_(store) {}
 
     SenderAdvisoryRetentionResult configure(const SenderAdvisoryConfig& config);
     // Only an independently confirmed initialization may establish this state.
@@ -39,6 +39,7 @@ private:
     bool persist(bool active);
     bool persistChange(bool previous);
 
+    const SenderAdvisoryKind kind_;
     SenderAdvisoryAlarm alarm_;
     SenderAdvisoryStore& store_;
     bool initialized_ = false;
