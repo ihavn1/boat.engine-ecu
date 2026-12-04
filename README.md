@@ -260,7 +260,7 @@ boat.engine-ecu/
 
 This project uses the following libraries (automatically managed by PlatformIO):
 
-- **SensESP** (3.5.0) - Universal Signal K sensor framework
+- **SensESP** (3.6.0) - Universal Signal K sensor framework
 - **SensESP OneWire** (3.0.2) - OneWire sensor integration
 
 Runtime dependency versions are pinned exactly in `platformio.ini` so every
