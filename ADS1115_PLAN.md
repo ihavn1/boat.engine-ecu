@@ -14,9 +14,16 @@ Do not publish calibrated temperature or pressure, or enable their alarms,
 until independently referenced calibration and validation have succeeded.
 Raw conditioned voltages may be exposed only as clearly labeled diagnostics.
 
-Initial calibration code is present but is not connected to the configuration
-page or any acquisition path. The firmware does not read the ADS1115 or
-publish sender measurements or alarms.
+Separate calibration entries are available in the SensESP configuration page.
+They do not read the ADS1115, publish sender measurements or enable alarms.
+Each entry provides six pairs of numeric fields. Set the point count to zero
+to clear a curve, or to at least two and fill the corresponding fields in
+increasing voltage order; remaining fields are ignored. Enter pressure in psi
+and temperature in degrees Celsius; values are stored internally in pascals
+and kelvin. Larger existing curves
+remain editable, up to the calibration engine's 32-point limit. Six points are
+an initial allowance, not proof of calibration accuracy. The numeric editor and
+its persistence still require on-device verification.
 
 ## Proposed two-channel interface
 

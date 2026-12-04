@@ -4,6 +4,7 @@
 #include "temperature_sensor_manager.h"
 #include "rpm_sensor_manager.h"
 #include "engine_hours_manager.h"
+#include "sender_calibration_ui.h"
 
 #include "sensesp_app_builder.h"
 #include "sensesp/system/hash.h"
@@ -94,6 +95,8 @@ void setup() {
   builder.set_wifi_access_point(AP_SSID, AP_PASSWORD);
   builder.enable_ota(OTA_PASSWORD);
   sensesp_app = builder.get_app();
+
+  setupSenderCalibrationConfiguration();
 
   // Initialize Temperature Sensor Manager
   // All temperature sensors share the same OneWire bus

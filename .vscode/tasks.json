@@ -15,6 +15,39 @@
 			],
 			"isBackground": true,
 			"problemMatcher": []
+		},
+		{
+			"label": "PlatformIO Native Regression Tests",
+			"type": "shell",
+			"command": "/home/iha/.platformio/penv/bin/pio",
+			"args": [
+				"test",
+				"-e",
+				"native",
+				"-f",
+				"test_engine_hours",
+				"-f",
+				"test_temperature_manager",
+				"-f",
+				"test_sender_calibration"
+			],
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "PlatformIO Firmware Build",
+			"type": "shell",
+			"command": "/home/iha/.platformio/penv/bin/pio",
+			"args": [
+				"run",
+				"-e",
+				"az-delivery-devkit-v4"
+			],
+			"isBackground": false,
+			"problemMatcher": [
+				"$gcc"
+			],
+			"group": "build"
 		}
 	]
 }
