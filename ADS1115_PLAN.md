@@ -84,11 +84,16 @@ an initialized advisory clears its in-memory state. A configured maximum
 observation gap resets pending activation or recovery timers so two distant
 samples cannot be mistaken for continuous evidence.
 
-The state machine cannot persist its latch by itself. After an ECU restart it
-reports Unknown until trustworthy retained state is restored or a confirmed
-first-time initialization is supplied. Durable, failure-aware retention and
-safe restoration across deep sleep, power loss and configuration changes
-must be implemented and verified before connecting it to live alarms.
+The isolated retention coordinator verifies writes by reading them back before
+reporting a state transition; a write failure, read failure or mismatch locks
+it in Unknown with an explicit storage error. An uncertain restart begins
+Unknown, including when a previously stored value says normal or active:
+that value alone cannot prove what happened before power was lost. A separately
+confirmed initialization is required; the coordinator does not establish
+one itself. The backing store is only an interface, with no device storage
+implementation, and readback alone does not prove durability. Deep sleep,
+power loss, configuration changes and actual storage faults require a
+trustworthy design and hardware verification before live integration.
 No thresholds, hysteresis or delays here are recommendations for the engine.
 
 ## Proposed two-channel interface

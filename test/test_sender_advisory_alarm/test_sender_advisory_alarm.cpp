@@ -7,6 +7,7 @@
 #include <unity.h>
 
 #include "sender_advisory_alarm.h"
+#include "sender_advisory_retention.h"
 
 using namespace BoatEngine;
 
@@ -222,6 +223,190 @@ void test_observation_gaps_reset_activation_and_recovery_timers() {
                                                     EngineRunState::Running, 3600)));
 }
 
+class FakeAdvisoryStore : public SenderAdvisoryStore {
+public:
+    bool write(bool active) override {
+        ++writes;
+        if (write_succeeds || write_before_failure) {
+            stored = active;
+        }
+        return write_succeeds;
+    }
+
+    bool read(bool& active) override {
+        ++reads;
+        if (!read_succeeds) {
+            return false;
+        }
+        active = mismatch ? !stored : stored;
+        return true;
+    }
+
+    bool stored = false;
+    bool write_succeeds = true;
+    bool write_before_failure = false;
+    bool read_succeeds = true;
+    bool mismatch = false;
+    int writes = 0;
+    int reads = 0;
+};
+
+void test_retention_reboot_never_trusts_saved_values() {
+    FakeAdvisoryStore store;
+    SenderAdvisoryConfig config = lowPressureConfig();
+    config.activation_delay_ms = 0;
+
+    for (bool saved : {false, true}) {
+        store.stored = saved;
+        SenderAdvisoryRetention rebooted(SenderAdvisoryKind::LowOilPressure, store);
+        TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryRetentionResult::Applied),
+                          static_cast<int>(rebooted.configure(config)));
+        for (auto engine : {EngineRunState::Running, EngineRunState::Stopped}) {
+            const auto result = rebooted.update(SenderReadingStatus::Valid, 230000, engine, 0);
+            TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Unknown),
+                              static_cast<int>(result.status));
+            TEST_ASSERT_FALSE(result.storage_error);
+        }
+    }
+    TEST_ASSERT_EQUAL(0, store.reads);
+    TEST_ASSERT_EQUAL(0, store.writes);
+}
+
+void test_retention_persists_transitions_before_reporting_them() {
+    FakeAdvisoryStore store;
+    SenderAdvisoryRetention retention(SenderAdvisoryKind::LowOilPressure, store);
+    SenderAdvisoryConfig config = lowPressureConfig();
+    config.activation_delay_ms = 0;
+    config.recovery_delay_ms = 0;
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryRetentionResult::Applied),
+                      static_cast<int>(retention.configure(config)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryRetentionResult::Applied),
+                      static_cast<int>(retention.initialize(false)));
+    TEST_ASSERT_EQUAL(1, store.writes);
+    TEST_ASSERT_EQUAL(1, store.reads);
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryRetentionResult::AlreadyInitialized),
+                      static_cast<int>(retention.initialize(false)));
+
+    auto result = retention.update(SenderReadingStatus::Valid, 100000, EngineRunState::Running, 0);
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Active), static_cast<int>(result.status));
+    TEST_ASSERT_FALSE(result.storage_error);
+    TEST_ASSERT_TRUE(store.stored);
+    TEST_ASSERT_EQUAL(2, store.writes);
+    result = retention.update(SenderReadingStatus::SampleStale, 0, EngineRunState::Running, 1);
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Unknown), static_cast<int>(result.status));
+    TEST_ASSERT_EQUAL(2, store.writes);
+    result = retention.update(SenderReadingStatus::Valid, 230000, EngineRunState::Running, 2);
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Normal), static_cast<int>(result.status));
+    TEST_ASSERT_FALSE(store.stored);
+    TEST_ASSERT_EQUAL(3, store.writes);
+    TEST_ASSERT_EQUAL(3, store.reads);
+
+    retention.update(SenderReadingStatus::Valid, 100000, EngineRunState::Running, 3);
+    TEST_ASSERT_TRUE(store.stored);
+    config.enabled = false;
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryRetentionResult::Applied),
+                      static_cast<int>(retention.configure(config)));
+    TEST_ASSERT_FALSE(store.stored);
+    TEST_ASSERT_EQUAL(5, store.writes);
+}
+
+void test_retention_storage_failures_lock_state_unknown() {
+    for (int failure = 0; failure < 3; ++failure) {
+        FakeAdvisoryStore store;
+        SenderAdvisoryRetention retention(SenderAdvisoryKind::LowOilPressure, store);
+        SenderAdvisoryConfig config = lowPressureConfig();
+        config.activation_delay_ms = 0;
+        TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryRetentionResult::Applied),
+                          static_cast<int>(retention.configure(config)));
+        TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryRetentionResult::Applied),
+                          static_cast<int>(retention.initialize(false)));
+        store.write_succeeds = failure != 0;
+        store.read_succeeds = failure != 1;
+        store.mismatch = failure == 2;
+        auto result = retention.update(SenderReadingStatus::Valid, 100000, EngineRunState::Running, 0);
+        TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Unknown), static_cast<int>(result.status));
+        TEST_ASSERT_TRUE(result.storage_error);
+        store.write_succeeds = true;
+        store.read_succeeds = true;
+        store.mismatch = false;
+        TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryRetentionResult::StorageError),
+                          static_cast<int>(retention.initialize(false)));
+        TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryRetentionResult::StorageError),
+                          static_cast<int>(retention.configure(config)));
+        result = retention.update(SenderReadingStatus::Valid, 230000, EngineRunState::Running, 1);
+        TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Unknown), static_cast<int>(result.status));
+        TEST_ASSERT_TRUE(result.storage_error);
+    }
+}
+
+void test_retention_does_not_report_recovery_or_disable_on_failed_write() {
+    for (bool disable : {false, true}) {
+        FakeAdvisoryStore store;
+        SenderAdvisoryRetention retention(SenderAdvisoryKind::LowOilPressure, store);
+        SenderAdvisoryConfig config = lowPressureConfig();
+        config.recovery_delay_ms = 0;
+        TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryRetentionResult::Applied),
+                          static_cast<int>(retention.configure(config)));
+        TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryRetentionResult::Applied),
+                          static_cast<int>(retention.initialize(true)));
+        store.write_succeeds = false;
+        if (disable) {
+            config.enabled = false;
+            TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryRetentionResult::StorageError),
+                              static_cast<int>(retention.configure(config)));
+        } else {
+            const auto result = retention.update(
+                SenderReadingStatus::Valid, 230000, EngineRunState::Running, 0);
+            TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Unknown), static_cast<int>(result.status));
+            TEST_ASSERT_TRUE(result.storage_error);
+        }
+        TEST_ASSERT_TRUE(store.stored);
+        const auto result = retention.update(
+            SenderReadingStatus::Valid, 230000, EngineRunState::Running, 1);
+        TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Unknown), static_cast<int>(result.status));
+        TEST_ASSERT_TRUE(result.storage_error);
+    }
+}
+
+void test_retention_failed_initialization_cannot_be_retried() {
+    FakeAdvisoryStore store;
+    store.read_succeeds = false;
+    SenderAdvisoryRetention retention(SenderAdvisoryKind::HighCoolantTemperature, store);
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryRetentionResult::StorageError),
+                      static_cast<int>(retention.initialize(false)));
+    store.read_succeeds = true;
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryRetentionResult::StorageError),
+                      static_cast<int>(retention.initialize(false)));
+    const auto result = retention.update(SenderReadingStatus::Valid, 300, EngineRunState::Running, 0);
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Unknown), static_cast<int>(result.status));
+    TEST_ASSERT_TRUE(result.storage_error);
+}
+
+void test_retention_interrupted_write_cannot_make_restart_normal() {
+    FakeAdvisoryStore store;
+    SenderAdvisoryRetention retention(SenderAdvisoryKind::LowOilPressure, store);
+    SenderAdvisoryConfig config = lowPressureConfig();
+    config.activation_delay_ms = 0;
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryRetentionResult::Applied),
+                      static_cast<int>(retention.configure(config)));
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryRetentionResult::Applied),
+                      static_cast<int>(retention.initialize(false)));
+    store.write_succeeds = false;
+    store.write_before_failure = true;
+    const auto interrupted = retention.update(
+        SenderReadingStatus::Valid, 100000, EngineRunState::Running, 0);
+    TEST_ASSERT_TRUE(interrupted.storage_error);
+    TEST_ASSERT_TRUE(store.stored);
+
+    SenderAdvisoryRetention rebooted(SenderAdvisoryKind::LowOilPressure, store);
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryRetentionResult::Applied),
+                      static_cast<int>(rebooted.configure(config)));
+    const auto result = rebooted.update(
+        SenderReadingStatus::Valid, 230000, EngineRunState::Running, 1);
+    TEST_ASSERT_EQUAL(static_cast<int>(SenderAdvisoryStatus::Unknown), static_cast<int>(result.status));
+    TEST_ASSERT_FALSE(result.storage_error);
+}
+
 int runTests() {
     UNITY_BEGIN();
     RUN_TEST(test_low_pressure_requires_running_and_uses_delays_and_hysteresis);
@@ -231,6 +416,12 @@ int runTests() {
     RUN_TEST(test_invalid_configuration_and_input_do_not_report_safe);
     RUN_TEST(test_reboot_requires_known_retained_state);
     RUN_TEST(test_observation_gaps_reset_activation_and_recovery_timers);
+    RUN_TEST(test_retention_reboot_never_trusts_saved_values);
+    RUN_TEST(test_retention_persists_transitions_before_reporting_them);
+    RUN_TEST(test_retention_storage_failures_lock_state_unknown);
+    RUN_TEST(test_retention_does_not_report_recovery_or_disable_on_failed_write);
+    RUN_TEST(test_retention_failed_initialization_cannot_be_retried);
+    RUN_TEST(test_retention_interrupted_write_cannot_make_restart_normal);
     return UNITY_END();
 }
 
