@@ -253,7 +253,7 @@ measurement uncertainty, before enabling engineering readings.
   8 SCL, 9 RPM-PULSE (inverted, active low), 10 GND; pins 7-9 confirmed by the
   designer. ADDR floats; I2C pull-ups are on the ADS1115 module. TVS1 is a CPDF3V3UP-HF (3.3 V, unidirectional) across the module rail,
   cathode to +3.3 V. TVS2 is a CDSOD323-T18 (18 V) clamping the generator W
-  signal at J1 (confirm the cathode is on the W side). J2
+  signal at J1 (orientation confirmed by the designer). J2
   inputs rely on the 47 kohm series resistors; R5-R7 are 1206 (rated
   well above 150 V). The 12 V ignition is present whenever the engine runs.
 - Reference: [TI ADS1115 documentation](https://www.ti.com/product/ADS1115).
