@@ -4,8 +4,8 @@ namespace BoatEngine {
 
 namespace {
 constexpr uint16_t kConfigBase = 0x8383; // Single shot, +/-4.096 V, 128 SPS, comparator off.
-constexpr unsigned int kChannels[] = {0, 1, 3};
-constexpr uint16_t kMux[] = {0x4000, 0x5000, 0x7000};
+constexpr unsigned int kChannels[] = {0, 1, 2};
+constexpr uint16_t kMux[] = {0x4000, 0x5000, 0x6000};
 constexpr unsigned int kChannelCount = sizeof(kChannels) / sizeof(kChannels[0]);
 constexpr uint32_t kConversionTimeoutMs = 250;
 constexpr uint32_t kRetryDelayMs = 1000;
@@ -96,7 +96,7 @@ void Ads1115Diagnostics::tick(uint32_t now_ms) {
 }
 
 Ads1115Sample Ads1115Diagnostics::sample(unsigned int channel, uint32_t now_ms) const {
-    if (channel >= 4 || channel == 2) {
+    if (channel >= 3) {
         return Ads1115Sample();
     }
     Ads1115Sample result = samples_[channel];

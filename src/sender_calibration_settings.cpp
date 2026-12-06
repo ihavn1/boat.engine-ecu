@@ -142,7 +142,7 @@ bool calibrationFormSchema(JsonObject& schema, bool pressure, size_t point_count
             char reference[16];
             char reference_title[48];
             pointKey(reference, sizeof(reference), "reference", i);
-            std::snprintf(reference_title, sizeof(reference_title), "Point %u - A3 ADC voltage (V)",
+            std::snprintf(reference_title, sizeof(reference_title), "Point %u - A2 ADC voltage (V)",
                           static_cast<unsigned int>(i + 1));
             JsonObject reference_schema = properties[reference].to<JsonObject>();
             reference_schema["type"] = "number";

@@ -17,9 +17,9 @@ Raw conditioned voltages may be exposed only as clearly labeled diagnostics.
 Separate ratio-calibration entries are available in the SensESP configuration
 page; they do not enable sender measurements or alarms. Each entry initially
 provides six points. For each point, enter the conditioned sender ADC voltage,
-the conditioned A3 ADC voltage measured at that point, and the independently
+the conditioned A2 ADC voltage measured at that point, and the independently
 measured pressure in psi or temperature in degrees Celsius. The firmware
-calculates the sender/A3 ratio; use the displayed ADC voltages (up to six
+calculates the sender/A2 ratio; use the displayed ADC voltages (up to six
 decimal places) and enter points in increasing ratio order. Values that cannot
 be retained without changing the entered voltages are rejected.
 Set the point count to zero to clear, or to at least two to calibrate. Unused
@@ -47,7 +47,7 @@ made by this feature while it is disabled. TI specifies an additional SDA hold
 time when ADDR is tied to SDA; this configuration has not been validated here.
 
 When enabled, the status page reports communication state and raw conditioned
-A0, A1 and A3 ADC voltages, not sender values or the actual 12 V supply.
+A0 (temperature), A1 (oil pressure) and A2 (12 V ignition) ADC voltages, not sender values or the actual 12 V supply.
 Single-shot conversions use a +/-4.096 V ADC
 range at 128 samples/s. That range does **not** make inputs above the actual
 ADC supply safe. Negative or saturated codes are marked invalid; communication
@@ -76,12 +76,12 @@ write and read failures can be reported explicitly and tested with a mock bus.
 
 The sender-reading logic is currently an isolated, tested foundation; it is
 not connected to the ADC diagnostic, Signal K, or alarms. It evaluates
-conditioned A0/A3 or A1/A3 ratios against separate calibration curves, not
+conditioned A0/A2 or A1/A2 ratios against separate calibration curves, not
 necessarily the physical sender-to-supply ratio. It defaults to disabled and
 requires independently validated interface and calibration, current health
 evidence for both inputs, fresh valid samples, validated reference voltage
 limits and validated sample age and pairing limits. A zero, low, invalid,
-stale or out-of-range A3, or an excessively separated sample pair, produces
+stale or out-of-range A2, or an excessively separated sample pair, produces
 no engineering value. No reference or timing limits are supplied by default.
 The ADC channels are multiplexed; a pairing limit alone does not establish
 that the supply remained stable between samples.
@@ -136,8 +136,8 @@ measurement uncertainty, before enabling engineering readings.
 
 - Tap each sender wire in parallel without interrupting the original gauge
   circuit. Use a separate high-impedance divider, protection and buffer for
-  each sender: oil pressure on ADS1115 A0 and temperature on A1.
-- A3 is proposed for the gauge supply, conditioned with the same intended
+  each sender: temperature on ADS1115 A0 and oil pressure on A1.
+- A2 is wired to the 12 V ignition supply (A3 is tied to GND), conditioned with the same intended
   topology but its own independently reviewed protection. Confirm that it
   measures the relevant supply and ground reference for both gauges. A single
   reference must not be assumed adequate if the gauge supplies differ.
@@ -149,7 +149,7 @@ measurement uncertainty, before enabling engineering readings.
   not an approved component selection. Protection, filtering, buffer choice,
   resistor ratings and powered-off/backfeed behavior remain to be designed
   and validated against measured voltages and transients.
-- Firmware must treat A0, A1 and A3 independently, including per-channel
+- Firmware must treat A0, A1 and A2 independently, including per-channel
   scaling, validity and calibration. The ADC reports conditioned voltage, not
   sender pressure or temperature. Identical topology does not establish
   identical gains, offsets or protection. Calibrate with the installed
@@ -244,4 +244,16 @@ measurement uncertainty, before enabling engineering readings.
   [ADS1115 module schematic](docs/hardware/ads1115-module-schematic.pdf).
   It shows the analog inputs connected directly to the ADC; verify it against
   the actual module and do not treat it as sender-input protection.
+- Planned boat interface schematic (RPM opto-isolator, ADS1115 sender inputs,
+  connectors), unvalidated draft dated 06/12/2026:
+  [Engine-ECU interface schematic](docs/hardware/engine-ecu-interface-schematic.pdf).
+  Revision 06/12/2026 14.01 (final draft), still unvalidated. Channels: A0 temperature, A1 oil
+  pressure, A2 12 V ignition, A3 GND. J1: 1 GND, 2 generator-, 3 generator W.
+  J2: 1 12 V ignition, 2 temperature, 3 oil pressure. JP1: 1 3.3 V, 7 SDA,
+  8 SCL, 9 RPM-PULSE (inverted, active low), 10 GND; pins 7-9 confirmed by the
+  designer. ADDR floats; I2C pull-ups are on the ADS1115 module. TVS1 is a CPDF3V3UP-HF (3.3 V, unidirectional) across the module rail,
+  cathode to +3.3 V. TVS2 is a CDSOD323-T18 (18 V) clamping the generator W
+  signal at J1 (confirm the cathode is on the W side). J2
+  inputs rely on the 47 kohm series resistors; R5-R7 are 1206 (rated
+  well above 150 V). The 12 V ignition is present whenever the engine runs.
 - Reference: [TI ADS1115 documentation](https://www.ti.com/product/ADS1115).

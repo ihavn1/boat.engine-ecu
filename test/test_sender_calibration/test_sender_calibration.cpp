@@ -578,7 +578,7 @@ void test_ratio_calibration_form_persists_both_voltages_and_converts_units() {
     JsonDocument schema_document;
     JsonObject schema = schema_document.to<JsonObject>();
     TEST_ASSERT_TRUE(senderRatioCalibrationFormSchema(schema, true, 2));
-    TEST_ASSERT_EQUAL_STRING("Point 1 - A3 ADC voltage (V)",
+    TEST_ASSERT_EQUAL_STRING("Point 1 - A2 ADC voltage (V)",
                              schema["properties"]["reference1"]["title"].as<const char*>());
     std::string serialized_schema;
     serializeJson(schema, serialized_schema);

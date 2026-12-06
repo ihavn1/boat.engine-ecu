@@ -144,8 +144,8 @@ const String ConfigSchema(const SenderCalibrationConfig& config) {
 
 void setupSenderCalibrationConfiguration() {
     const char* description =
-        "Enter the displayed sender and A3 ADC voltages (up to 6 decimals) for each point and an independently "
-        "measured value, in increasing sender/A3 ratio order. Set the number of points to 0 "
+        "Enter the displayed sender and A2 ADC voltages (up to 6 decimals) for each point and an independently "
+        "measured value, in increasing sender/A2 ratio order. Set the number of points to 0 "
         "to clear or at least 2 to calibrate. Previous voltage-only curves remain stored "
         "but are not used; new ratio calibration is required. Readings and alarms stay disabled.";
     sensesp::ConfigItem(new SenderCalibrationConfig("/ads1115/oilPressure/ratioCalibration", true))

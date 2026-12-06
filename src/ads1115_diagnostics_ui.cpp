@@ -74,9 +74,9 @@ public:
     Ads1115Config()
         : Saveable("/ads1115/diagnostics"), diagnostics_(bus_),
           status_(*this, "ADS1115 communication", 10, -1),
-          a0_(*this, "ADS1115 A0 voltage (diagnostic)", 20, 0),
-          a1_(*this, "ADS1115 A1 voltage (diagnostic)", 30, 1),
-          a3_(*this, "ADS1115 A3 conditioned supply voltage (diagnostic)", 40, 3) {
+          a0_(*this, "ADS1115 A0 temperature sender voltage (diagnostic)", 20, 0),
+          a1_(*this, "ADS1115 A1 oil pressure sender voltage (diagnostic)", 30, 1),
+          a2_(*this, "ADS1115 A2 conditioned 12 V ignition voltage (diagnostic)", 40, 2) {
         sensesp::event_loop()->onRepeat(kPollMs, [this]() { poll(); });
     }
 
@@ -154,7 +154,7 @@ private:
     DiagnosticsStatusItem status_;
     DiagnosticsStatusItem a0_;
     DiagnosticsStatusItem a1_;
-    DiagnosticsStatusItem a3_;
+    DiagnosticsStatusItem a2_;
 };
 
 DiagnosticsStatusItem::DiagnosticsStatusItem(
@@ -210,7 +210,7 @@ void setupAds1115Diagnostics() {
         ->set_title("ADS1115 Bench Diagnostics")
         ->set_description(
             "Off after every restart. Verify the ADDR pin and use its decimal address "
-            "(72-75). A0, A1 and A3 show raw conditioned ADC voltages only; "
+            "(72-75). A0, A1 and A2 show raw conditioned ADC voltages only; "
             "floating inputs are meaningless. Never connect 12 V wires directly. "
             "The ADC and I2C pull-ups must use 3.3 V.")
         ->set_sort_order(270);
