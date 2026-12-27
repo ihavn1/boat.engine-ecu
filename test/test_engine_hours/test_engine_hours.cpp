@@ -59,7 +59,7 @@ void test_counter_initialization_and_limits() {
 }
 
 void test_engine_hours_configuration() {
-    TEST_ASSERT_EQUAL_UINT8(27, BoatSensorConfig::ENGINE_SHUTDOWN_PIN);
+    TEST_ASSERT_EQUAL_UINT8(34, BoatSensorConfig::ENGINE_SHUTDOWN_PIN);
     TEST_ASSERT_NOT_EQUAL(BoatSensorConfig::RPM_PIN,
                           BoatSensorConfig::ENGINE_SHUTDOWN_PIN);
     TEST_ASSERT_NOT_EQUAL(BoatSensorConfig::ONEWIRE_PIN,

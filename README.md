@@ -41,11 +41,15 @@ in `BoatSensorConfig` in `include/sensor_config.h`.
 |---|---|---|---|---|---|
 | GPIO 16 | Input | Rising-edge interrupt counter | Pull-up enabled (`INPUT_PULLUP`) | RPM source must pull the pin low and release or drive it with 3.3 V logic | Engine RPM pulse input |
 | GPIO 25 | Bidirectional | OneWire bus | No internal pull-up relied upon | 4.7 kΩ pull-up from GPIO 25 to 3.3 V | Shared bus for all DS18B20 temperature sensors |
-| GPIO 27 | Input | Falling-edge interrupt (`INPUT`) | None | Voltage divider connected to the upstream 5 V supply | Early power-fail and safe-shutdown request |
+| GPIO 34 | Input | Active-low falling edge (`INPUT`) | None | External voltage divider; no internal pull-up | Early power-fail and safe-shutdown request |
 | 5V/VIN | Power input | Not a GPIO | N/A | Schottky isolation diode and hold-up capacitor | Supplies the ESP32 board during normal operation and shutdown |
 | GND | Power/reference | N/A | N/A | Common ground for sensors, voltage divider, and supply | Electrical reference and return path |
 
-All ESP32 GPIO signals must remain between 0 V and 3.3 V. GPIO 27 must never
+GPIO 34 is the shared, active-low power-fail shutdown input on all ECU projects.
+It uses `INPUT` with no internal pull-up, an external voltage divider, and a
+falling-edge interrupt.
+
+All ESP32 GPIO signals must remain between 0 V and 3.3 V. GPIO 34 must never
 be connected directly to the 5 V supply. Choose the voltage divider so its
 output is safely below 3.3 V at the highest possible upstream supply voltage
 and clearly above the ESP32 HIGH threshold during normal operation.
@@ -187,7 +191,7 @@ Signal K receives `propulsion.main.runTime` in seconds, as required by the
 Signal K specification. The published value changes in 0.1 h increments, so it
 is always a multiple of 360 seconds.
 
-The GPIO 27 falling edge wakes a pre-created high-priority shutdown task. The
+The GPIO 34 falling edge wakes a pre-created high-priority shutdown task. The
 GPIO uses `INPUT`, not `INPUT_PULLUP`, because the voltage divider already
 defines both logic levels. The task then performs this sequence:
 

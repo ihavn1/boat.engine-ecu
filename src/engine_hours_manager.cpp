@@ -1,4 +1,5 @@
 #include "engine_hours_manager.h"
+#include "esp32_shutdown_monitor.h"
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -169,73 +170,6 @@ private:
     sensesp::SKOutputFloat& output_;
 };
 
-class ShutdownInterruptMonitor {
-public:
-    ShutdownInterruptMonitor(uint8_t pin, ShutdownCoordinator& coordinator)
-        : pin_(pin)
-        , coordinator_(coordinator)
-        , task_handle_(nullptr) {
-    }
-
-    void begin() {
-        pinMode(pin_, INPUT);
-        xTaskCreatePinnedToCore(
-            taskEntry,
-            "engine-shutdown",
-            3072,
-            this,
-            configMAX_PRIORITIES - 2,
-            &task_handle_,
-            tskNO_AFFINITY
-        );
-        attachInterruptArg(pin_, interruptEntry, this, FALLING);
-        if (digitalRead(pin_) == LOW) {
-            xTaskNotifyGive(task_handle_);
-        }
-    }
-
-private:
-    static void IRAM_ATTR interruptEntry(void* context) {
-        auto* monitor = static_cast<ShutdownInterruptMonitor*>(context);
-        BaseType_t higher_priority_task_woken = pdFALSE;
-        vTaskNotifyGiveFromISR(monitor->task_handle_, &higher_priority_task_woken);
-        if (higher_priority_task_woken == pdTRUE) {
-            portYIELD_FROM_ISR();
-        }
-    }
-
-    static void taskEntry(void* context) {
-        static_cast<ShutdownInterruptMonitor*>(context)->run();
-    }
-
-    void run() {
-        for (;;) {
-            ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-            if (digitalRead(pin_) != LOW) {
-                continue;
-            }
-
-            stopRadios();
-            do {
-                coordinator_.sample(true);
-                if (!coordinator_.isComplete()) {
-                    vTaskDelay(pdMS_TO_TICKS(1));
-                }
-            } while (digitalRead(pin_) == LOW && !coordinator_.isComplete());
-
-            coordinator_.sample(false);
-        }
-    }
-
-    static void stopRadios() {
-        esp_wifi_stop();
-    }
-
-    uint8_t pin_;
-    ShutdownCoordinator& coordinator_;
-    TaskHandle_t task_handle_;
-};
-
 class EngineHoursManager::Impl {
 public:
     explicit Impl(sensesp::Frequency* rpmFrequency)
@@ -281,7 +215,7 @@ private:
     ShutdownCoordinator shutdown_;
     sensesp::SKOutputFloat* sk_output_;
     RpmConsumer* rpm_consumer_;
-    ShutdownInterruptMonitor shutdown_monitor_;
+    ecu_common::Esp32ShutdownMonitor shutdown_monitor_;
 };
 
 EngineHoursManager::EngineHoursManager(sensesp::Frequency* rpmFrequency)

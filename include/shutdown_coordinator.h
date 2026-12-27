@@ -4,10 +4,11 @@
 
 #include "engine_hours_counter.h"
 #include "engine_hours_interfaces.h"
+#include "ecu_shutdown_interfaces.h"
 
 namespace BoatEngine {
 
-class ShutdownCoordinator {
+class ShutdownCoordinator : public ecu_common::IShutdownCoordinator {
 public:
     ShutdownCoordinator(
         const IClock& clock,
@@ -17,8 +18,8 @@ public:
         uint64_t debounce_ms
     );
 
-    void sample(bool shutdownActive);
-    bool isComplete() const;
+    void sample(bool shutdownActive) override;
+    bool isComplete() const override;
 
 private:
     const IClock& clock_;
