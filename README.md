@@ -206,6 +206,12 @@ available. No deep-sleep wake source is configured; the next complete power
 cycle starts the ESP32 normally. An unannounced power loss can lose the running
 time accumulated since the previous successful save.
 
+The coordinator, GPIO monitor, ESP32 clock, and deep-sleep adapters come from
+`boat.ecu-common`. `EngineHoursShutdownPersistence` stays local so the shutdown
+save uses the current engine-hours snapshot and retains Engine's NVS migration
+and read-back verification behavior. The shared OneWire helper handles sensor,
+calibration, and Signal K setup; Engine keeps sensor-address persistence local.
+
 ## Signal K Paths
 
 The controller reports data to the following Signal K paths:
@@ -329,13 +335,16 @@ Run the portable domain tests:
 pio test -e native -f test_engine_hours
 ```
 
-Run the coverage build and enforce 100% line and branch coverage for the new
-hardware-independent engine-hours and shutdown logic:
+Run the coverage build and enforce 100% line and branch coverage for the
+hardware-independent engine-hours counter:
 
 ```bash
 pio test -e native-coverage -f test_engine_hours
-python -m gcovr --root . --object-directory .pio/build/native-coverage --filter "src/(engine_hours_counter|shutdown_coordinator)\\.cpp" --txt-metric branch --fail-under-line 100 --fail-under-branch 100
+python -m gcovr --root . --object-directory .pio/build/native-coverage --filter "src/engine_hours_counter\\.cpp" --txt-metric branch --fail-under-line 100 --fail-under-branch 100
 ```
+
+The shared shutdown coordinator is covered by the separate native test suite in
+`boat.ecu-common`.
 
 ### Building for Different Boards
 

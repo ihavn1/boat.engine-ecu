@@ -1,14 +1,11 @@
 #pragma once
 
 #include <cstdint>
+#include "ecu_shutdown_interfaces.h"
 
 namespace BoatEngine {
 
-class IClock {
-public:
-    virtual ~IClock() = default;
-    virtual uint64_t nowMs() const = 0;
-};
+using IClock = ecu_common::IClock;
 
 class IEngineHoursStore {
 public:
@@ -16,11 +13,7 @@ public:
     virtual bool save(uint64_t milliseconds) = 0;
 };
 
-class ISleepController {
-public:
-    virtual ~ISleepController() = default;
-    virtual void enterDeepSleep() = 0;
-};
+using ISleepController = ecu_common::ISleepController;
 
 // Guards EngineHoursCounter state against concurrent access from the RPM
 // update path and the shutdown ISR task, which can run on different cores.

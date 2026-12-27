@@ -4,15 +4,16 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <Preferences.h>
-#include <esp_sleep.h>
-#include <esp_timer.h>
 #include <esp_wifi.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
 #include "engine_hours_counter.h"
+#include "engine_hours_shutdown_persistence.h"
 #include "sensor_config.h"
-#include "shutdown_coordinator.h"
+#include "ecu_shutdown_coordinator.h"
+#include "ecu_nvs_verify.h"
+#include "esp32_shutdown_adapters.h"
 #include "sensesp/signalk/signalk_metadata.h"
 #include "sensesp/signalk/signalk_output.h"
 #include "sensesp/system/saveable.h"
@@ -22,20 +23,6 @@
 #include "sensesp/ui/config_item.h"
 
 namespace BoatEngine {
-
-class EspClock : public IClock {
-public:
-    uint64_t nowMs() const override {
-        return static_cast<uint64_t>(esp_timer_get_time()) / 1000ULL;
-    }
-};
-
-class EspDeepSleepController : public ISleepController {
-public:
-    void enterDeepSleep() override {
-        esp_deep_sleep_start();
-    }
-};
 
 // Recursive spinlock so the RPM update path (main loop task) and the
 // shutdown ISR task never observe a partially-updated EngineHoursCounter,
@@ -125,21 +112,24 @@ private:
     }
 
     bool writeAndVerify(uint64_t milliseconds) {
-        Preferences preferences;
-        if (!preferences.begin(NVS_NAMESPACE, false)) {
-            return false;
-        }
-        const size_t bytes_written =
-            preferences.putULong64(NVS_KEY, milliseconds);
-        preferences.end();
-        if (bytes_written != sizeof(milliseconds)) {
-            return false;
-        }
-
-        uint64_t stored_milliseconds = 0;
-        bool migrated_legacy_value = false;
-        return readStoredValue(stored_milliseconds, migrated_legacy_value) &&
-            !migrated_legacy_value && stored_milliseconds == milliseconds;
+        return ecu_common::writeAndVerifyNvsValue(
+            milliseconds, sizeof(milliseconds),
+            [this](uint64_t value) {
+                Preferences preferences;
+                if (!preferences.begin(NVS_NAMESPACE, false)) {
+                    return size_t{0};
+                }
+                const size_t bytes_written =
+                    preferences.putULong64(NVS_KEY, value);
+                preferences.end();
+                return bytes_written;
+            },
+            [this](uint64_t& stored_milliseconds) {
+                bool migrated_legacy_value = false;
+                return readStoredValue(stored_milliseconds,
+                                       migrated_legacy_value) &&
+                    !migrated_legacy_value;
+            });
     }
 
     EngineHoursCounter& counter_;
@@ -176,7 +166,8 @@ public:
         : rpm_frequency_(rpmFrequency)
         , counter_(clock_, counter_lock_)
         , persistence_(counter_, BoatSensorConfig::ENGINE_HOURS_CONFIG_PATH)
-        , shutdown_(clock_, counter_, persistence_, sleep_controller_,
+        , shutdown_persistence_(counter_, persistence_)
+        , shutdown_(clock_, shutdown_persistence_, sleep_controller_,
                     BoatSensorConfig::ENGINE_SHUTDOWN_DEBOUNCE_MS)
         , sk_output_(nullptr)
         , rpm_consumer_(nullptr)
@@ -207,12 +198,13 @@ public:
 
 private:
     sensesp::Frequency* rpm_frequency_;
-    EspClock clock_;
+    ecu_common::Esp32Clock clock_;
     SpinLockCriticalSection counter_lock_;
     EngineHoursCounter counter_;
     EngineHoursPersistence persistence_;
-    EspDeepSleepController sleep_controller_;
-    ShutdownCoordinator shutdown_;
+    EngineHoursShutdownPersistence shutdown_persistence_;
+    ecu_common::Esp32DeepSleepController sleep_controller_;
+    ecu_common::ShutdownCoordinator shutdown_;
     sensesp::SKOutputFloat* sk_output_;
     RpmConsumer* rpm_consumer_;
     ecu_common::Esp32ShutdownMonitor shutdown_monitor_;

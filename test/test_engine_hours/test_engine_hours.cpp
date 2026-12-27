@@ -9,8 +9,9 @@
 #include <unity.h>
 
 #include "engine_hours_counter.h"
+#include "engine_hours_shutdown_persistence.h"
 #include "sensor_config.h"
-#include "shutdown_coordinator.h"
+#include "ecu_shutdown_coordinator.h"
 
 using namespace BoatEngine;
 
@@ -166,7 +167,8 @@ void test_shutdown_requires_stable_active_signal() {
     EngineHoursCounter counter(clock);
     FakeStore store;
     FakeSleepController sleeper;
-    ShutdownCoordinator shutdown(clock, counter, store, sleeper, 50);
+    EngineHoursShutdownPersistence persistence(counter, store);
+    ecu_common::ShutdownCoordinator shutdown(clock, persistence, sleeper, 50);
 
     shutdown.sample(false);
     shutdown.sample(true);
@@ -195,7 +197,8 @@ void test_shutdown_retries_failed_save() {
     EngineHoursCounter counter(clock);
     FakeStore store;
     FakeSleepController sleeper;
-    ShutdownCoordinator shutdown(clock, counter, store, sleeper, 50);
+    EngineHoursShutdownPersistence persistence(counter, store);
+    ecu_common::ShutdownCoordinator shutdown(clock, persistence, sleeper, 50);
 
     TEST_ASSERT_TRUE(counter.setCentihours(42));
     shutdown.sample(true);
@@ -220,7 +223,8 @@ void test_shutdown_preserves_partial_centihour() {
     EngineHoursCounter counter(clock);
     FakeStore store;
     FakeSleepController sleeper;
-    ShutdownCoordinator shutdown(clock, counter, store, sleeper, 0);
+    EngineHoursShutdownPersistence persistence(counter, store);
+    ecu_common::ShutdownCoordinator shutdown(clock, persistence, sleeper, 0);
 
     counter.setElapsedMilliseconds(12345);
     shutdown.sample(true);
@@ -233,7 +237,8 @@ void test_shutdown_handles_clock_regression_during_debounce() {
     EngineHoursCounter counter(clock);
     FakeStore store;
     FakeSleepController sleeper;
-    ShutdownCoordinator shutdown(clock, counter, store, sleeper, 50);
+    EngineHoursShutdownPersistence persistence(counter, store);
+    ecu_common::ShutdownCoordinator shutdown(clock, persistence, sleeper, 50);
 
     clock.now_ms = 100;
     shutdown.sample(true);
@@ -247,7 +252,8 @@ void test_shutdown_without_debounce_saves_immediately() {
     EngineHoursCounter counter(clock);
     FakeStore store;
     FakeSleepController sleeper;
-    ShutdownCoordinator shutdown(clock, counter, store, sleeper, 0);
+    EngineHoursShutdownPersistence persistence(counter, store);
+    ecu_common::ShutdownCoordinator shutdown(clock, persistence, sleeper, 0);
 
     shutdown.sample(true);
 
